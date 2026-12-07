@@ -1038,13 +1038,16 @@ $('logout').addEventListener('click', (e) => {
 });
 
 // ---------- Deterministic room companion (NanoNomad) ----------
-// Engine: @nanonomad/core@1.1.0 UMD (window.NanoNomad) from jsDelivr — no build
-// step, no framework. Character packs from @nanonomad/characters@1.1.0 are
-// copied locally under ./nanonomad-characters/ so GitHub Pages serves them
-// same-origin. URLs resolve against document.baseURI to survive project-page
-// subpaths (https://user.github.io/repo/). Fallback chain:
-//   local pack -> pinned CDN pack -> static emoji companion (chat unaffected).
-const NANONOMAD_SRC = 'https://cdn.jsdelivr.net/npm/@nanonomad/core@1.1.0/dist/nanonomad.umd.js';
+// Engine: @nanonomad/core@1.1.0 UMD (window.NanoNomad), vendored under
+// ./vendor/ so the pet never depends on a third-party CDN — jsDelivr is
+// routinely throttled/blocked on some networks, which left visitors on the
+// emoji fallback. The pinned CDN copy stays as a last-resort mirror only.
+// Character packs from @nanonomad/characters@1.1.0 are copied locally under
+// ./nanonomad-characters/. URLs resolve against document.baseURI to survive
+// project-page subpaths (https://user.github.io/repo/). Fallback chain:
+//   vendored engine -> CDN engine -> emoji companion (chat unaffected).
+const NANONOMAD_SRC_LOCAL = 'vendor/nanonomad.umd.js';
+const NANONOMAD_SRC_CDN = 'https://cdn.jsdelivr.net/npm/@nanonomad/core@1.1.0/dist/nanonomad.umd.js';
 const NANONOMAD_CDN_ASSETS = 'https://cdn.jsdelivr.net/npm/@nanonomad/characters@1.1.0/assets/';
 
 // 12 stable variants. fnv1a(nickname) picks species + palette + name, so the
@@ -1116,24 +1119,29 @@ function petReact(type, target) {
     setTimeout(() => fb.classList.remove('react'), 600);
   }
 }
-function loadNanoNomadScript() {
+// Loads one classic script tag and reports whether window.NanoNomad came up.
+// A failed tag is removed so the next (mirror) attempt starts clean.
+function loadScriptOnce(src, ms) {
   return new Promise(resolve => {
-    if (window.NanoNomad) { resolve(true); return; }
-    const existing = document.querySelector('script[data-nanonomad-loader]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(!!window.NanoNomad), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      return;
-    }
     const s = document.createElement('script');
-    s.src = NANONOMAD_SRC;
+    s.src = src;
     s.async = true;
-    s.dataset.nanonomadLoader = '';
-    const timer = setTimeout(() => resolve(!!window.NanoNomad), 8000);
-    s.onload = () => { clearTimeout(timer); resolve(!!window.NanoNomad); };
-    s.onerror = () => { clearTimeout(timer); resolve(false); };
+    s.dataset.nanonomadLoader = src;
+    let done = false;
+    const finish = ok => { if (done) return; done = true; clearTimeout(timer); resolve(ok); };
+    const timer = setTimeout(() => finish(!!window.NanoNomad), ms);
+    s.onload = () => finish(!!window.NanoNomad);
+    s.onerror = () => { s.remove(); finish(false); };
     document.head.appendChild(s);
   });
+}
+async function loadNanoNomadScript() {
+  if (window.NanoNomad) return true;
+  // Vendored copy first (also works when the page is opened as a local file);
+  // the CDN is only consulted if the file is missing from the deployment.
+  const local = new URL(NANONOMAD_SRC_LOCAL, document.baseURI).href;
+  if (await loadScriptOnce(local, 6000)) return true;
+  return loadScriptOnce(NANONOMAD_SRC_CDN, 8000);
 }
 function fetchOk(url, ms) {
   return new Promise(resolve => {
