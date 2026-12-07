@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>One File Chat</title>
+<meta name="description" content="A fully functional peer-to-peer chat in a single HTML file. No server, no build step, no install.">
+<meta name="theme-color" id="theme-color" content="#eef3ff">
+<script>
+  // Apply the saved theme before paint to avoid a flash of the wrong theme.
+  (function () {
+    try {
+      var saved = localStorage.getItem('chat_theme');
+      var theme = (saved === 'light' || saved === 'dark')
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+    } catch (e) { /* keep the default light theme */ }
+  })();
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css/github-markdown-light.min.css">
+<style>
+  /* ---------- Theme tokens ---------- */
+  :root {
+    color-scheme: light;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+    --bg: #eef3ff;
+    --bg-2: #f9fbff;
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-strong: rgba(255, 255, 255, 0.92);
+    --panel-soft: rgba(255, 255, 255, 0.5);
+
+    --bubble-me: linear-gradient(135deg, #5b7cfa 0%, #8b5cf6 100%);
+    --bubble-me-text: #ffffff;
+    --bubble-them: rgba(255, 255, 255, 0.94);
+    --bubble-them-text: #1b2436;
+    --bubble-system: rgba(15, 23, 42, 0.06);
+    --system-text: #64748b;
+
+    --text: #172033;
+    --text-soft: #34425c;
+    --muted: #6b7890;
+    --input-bg: rgba(255, 255, 255, 0.78);
+    --border: rgba(23, 32, 51, 0.1);
+    --border-strong: rgba(23, 32, 51, 0.18);
+    --link: #3f63e8;
+    --accent: #5b7cfa;
+    --accent-2: #8b5cf6;
+    --danger: #e5484d;
+
+    --radius: 18px;
+    --radius-sm: 12px;
+    --shadow: 0 24px 70px rgba(31, 45, 74, 0.16);
+    --shadow-soft: 0 4px 18px rgba(31, 45, 74, 0.08);
+    --blur: 18px;
+    --ring: 0 0 0 3px rgba(91, 124, 250, 0.22);
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0f1d;
+    --bg-2: #111a30;
+    --panel: rgba(19, 26, 45, 0.68);
+    --panel-strong: rgba(24, 32, 54, 0.92);
+    --panel-soft: rgba(255, 255, 255, 0.045);
+
+    --bubble-me: linear-gradient(135deg, #5b7cfa 0%, #8b5cf6 100%);
+    --bubble-me-text: #f7f9ff;
+    --bubble-them: rgba(35, 44, 68, 0.92);
+    --bubble-them-text: #e8edf7;
+    --bubble-system: rgba(255, 255, 255, 0.07);
+    --system-text: #9aa7bf;
+
+    --text: #e8edf7;
+    --text-soft: #c8d2e4;
+    --muted: #95a3bd;
+    --input-bg: rgba(10, 16, 32, 0.55);
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --link: #9db8ff;
+    --accent: #7c96ff;
+    --accent-2: #a78bfa;
+    --danger: #ff7b80;
+
+    --shadow: 0 28px 80px rgba(0, 0, 0, 0.5);
+    --shadow-soft: 0 4px 18px rgba(0, 0, 0, 0.25);
+    --ring: 0 0 0 3px rgba(124, 150, 255, 0.28);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { height: 100%; touch-action: pan-x pan-y; }
+  body {
+    font-family: var(--font);
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 12% -8%, rgba(91, 124, 250, 0.24), transparent 60%),
+      radial-gradient(800px 520px at 92% 0%, rgba(139, 92, 246, 0.18), transparent 58%),
+      radial-gradient(700px 500px at 70% 100%, rgba(56, 189, 248, 0.12), transparent 60%),
+      linear-gradient(160deg, var(--bg-2), var(--bg));
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  [data-theme="dark"] body {
+    background:
+      radial-gradient(900px 600px at 12% -8%, rgba(91, 124, 250, 0.24), transparent 60%),
+      radial-gradient(800px 520px at 92% 0%, rgba(139, 92, 246, 0.2), transparent 58%),
+      radial-gradient(700px 500px at 70% 100%, rgba(14, 165, 233, 0.12), transparent 60%),
+      linear-gradient(160deg, var(--bg-2), var(--bg));
+  }
+
+  input, button, textarea { font: inherit; color: inherit; }
+  button, a, label { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible { outline: none; box-shadow: var(--ring); }
+
+  input, textarea {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color .2s, box-shadow .2s, background .2s;
+  }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .82; }
+  input:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: var(--ring);
+    background: var(--panel-strong);
+  }
+  input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--text);
+    -webkit-box-shadow: 0 0 0 1000px var(--panel-strong) inset;
+    caret-color: var(--text);
+  }
+
+  /* ---------- Join screen ---------- */
+  #setup {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(16px, 4vw, 40px);
+    overflow-y: auto;
+  }
+  .setup-card {
+    width: min(440px, 100%);
+    padding: clamp(24px, 5vw, 38px);
+    border-radius: 28px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(var(--blur)) saturate(140%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    animation: card-in .5s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(14px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .setup-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .brand-row { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .brand-orb {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 10px 24px rgba(91, 124, 250, 0.35);
+  }
+  .brand-orb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .brand { font-size: clamp(21px, 5vw, 26px); line-height: 1.1; letter-spacing: -.03em; font-weight: 750; }
+  .tagline { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field label { padding-left: 2px; font-size: 12px; font-weight: 650; color: var(--muted); letter-spacing: .02em; }
+  #go {
+    padding: 13px 18px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-size: 15px;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(91, 124, 250, 0.3);
+    transition: transform .15s, box-shadow .2s, filter .2s;
+  }
+  #go:hover { filter: brightness(1.05); transform: translateY(-1px); box-shadow: 0 14px 32px rgba(91, 124, 250, 0.4); }
+  #go:active { transform: translateY(0) scale(.995); }
+  .setup-note { text-align: center; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+
+  /* ---------- Chat shell ---------- */
+  #chat {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: min(1040px, calc(100% - 24px));
+    margin: 12px auto 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(var(--blur)) saturate(140%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+    overflow: hidden;
+  }
+
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-strong), transparent);
+  }
+  #status {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    cursor: default;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+  }
+  #status-popup {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    min-width: 150px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    z-index: 20;
+  }
+  #status:hover #status-popup, #status:focus-within #status-popup { display: block; }
+  #status-popup div { padding: 2px 0; }
+  #room-label {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 680;
+    letter-spacing: -.02em;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    color: var(--text-soft);
+    cursor: pointer;
+    transition: background .2s, border-color .2s, transform .15s;
+  }
+  .icon-btn:hover { background: var(--panel-strong); border-color: var(--border-strong); transform: translateY(-1px); }
+  .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-sun { display: none; }
+  [data-theme="dark"] .icon-sun { display: block; }
+  [data-theme="dark"] .icon-moon { display: none; }
+  .logout-link {
+    padding: 7px 9px;
+    border-radius: 9px;
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color .2s, background .2s;
+  }
+  .logout-link:hover { color: var(--danger); background: rgba(229, 72, 77, 0.08); }
+
+  /* ---------- Messages ---------- */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  #messages::-webkit-scrollbar { width: 10px; }
+  #messages::-webkit-scrollbar-track { background: transparent; }
+  #messages::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--border-strong);
+    background-clip: padding-box;
+  }
+  .msg-wrap { max-width: min(75%, 720px); display: flex; flex-direction: column; margin-top: 2px; }
+  .msg-wrap.show-name { margin-top: 12px; }
+  .msg-wrap.me { align-self: flex-end; align-items: flex-end; }
+  .msg-wrap.them { align-self: flex-start; align-items: flex-start; }
+  .msg-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 4px 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .msg-name::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--sender, var(--accent));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--sender, var(--accent)) 18%, transparent);
+  }
+  .msg {
+    width: fit-content;
+    max-width: 100%;
+    padding: 9px 13px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    box-shadow: var(--shadow-soft);
+  }
+  .msg-wrap.them .msg {
+    background: var(--bubble-them);
+    color: var(--bubble-them-text);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 6px;
+  }
+  .msg-wrap.me .msg {
+    background: var(--bubble-me);
+    color: var(--bubble-me-text);
+    border: 1px solid transparent;
+    border-bottom-right-radius: 6px;
+  }
+  .msg-wrap.sys { align-self: center; max-width: 90%; margin: 8px 0; }
+  .msg-wrap.sys .msg {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bubble-system);
+    color: var(--system-text);
+    box-shadow: none;
+    font-size: 12px;
+  }
+
+  .file-msg { display: flex; flex-direction: column; gap: 6px; }
+  .file-msg img {
+    display: block;
+    max-width: min(240px, 55vw);
+    max-height: 200px;
+    border-radius: 10px;
+    object-fit: cover;
+    cursor: pointer;
+  }
+  .file-msg a { color: var(--link); font-size: 13px; text-decoration: none; word-break: break-all; }
+  .file-msg a:hover { text-decoration: underline; }
+  .file-size { font-size: 11px; color: var(--muted); }
+  .msg-wrap.me .file-msg a { color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .6); }
+  .msg-wrap.me .file-size { color: rgba(255, 255, 255, .75); }
+  .file-status { font-size: 12px; color: var(--system-text); }
+
+  /* Markdown inside bubbles (overrides github-markdown-light where needed) */
+  .markdown-body { background: transparent; font-size: 14px; line-height: 1.55; }
+  .markdown-body > *:first-child { margin-top: 0 !important; }
+  .markdown-body > *:last-child { margin-bottom: 0 !important; }
+  .markdown-body p { margin: 0 0 .65em; }
+  .markdown-body p:last-child { margin-bottom: 0; }
+  .markdown-body a { color: var(--link); }
+  .msg-wrap.me .markdown-body a { color: #fff; text-decoration: underline; }
+  .markdown-body code {
+    padding: .14em .38em;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, .07);
+    color: inherit;
+    font-size: .9em;
+  }
+  [data-theme="dark"] .markdown-body code { background: rgba(255, 255, 255, .1); }
+  .msg-wrap.me .markdown-body code { background: rgba(255, 255, 255, .18); color: #fff; }
+  .markdown-body pre {
+    margin: .6em 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, .06);
+    overflow-x: auto;
+  }
+  [data-theme="dark"] .markdown-body pre { background: rgba(0, 0, 0, .28); }
+  .msg-wrap.me .markdown-body pre { background: rgba(0, 0, 0, .2); }
+  .markdown-body pre code { padding: 0; background: transparent; color: inherit; }
+  .markdown-body blockquote {
+    margin: .5em 0;
+    padding-left: 10px;
+    border-left: 3px solid var(--border-strong);
+    color: var(--muted);
+  }
+  .msg-wrap.me .markdown-body blockquote { border-left-color: rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .85); }
+  .markdown-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+  .markdown-body th, .markdown-body td { padding: 4px 8px; border: 1px solid var(--border); }
+  .markdown-body hr { margin: .8em 0; border: none; border-top: 1px solid var(--border); }
+  .markdown-body img { max-width: 100%; border-radius: 8px; }
+
+  /* ---------- Composer ---------- */
+  #bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+    background: linear-gradient(0deg, var(--panel-strong), transparent);
+  }
+  #file-btn {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    color: var(--text-soft);
+    cursor: pointer;
+    transition: background .2s, border-color .2s, transform .15s;
+  }
+  #file-btn:hover { background: var(--panel-strong); border-color: var(--border-strong); transform: translateY(-1px); }
+  #file-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #bar textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    max-height: 120px;
+    padding: 11px 14px;
+    font-size: 16px;
+    line-height: 1.4;
+    resize: none;
+    border-radius: 14px;
+    overflow-y: auto;
+  }
+  #send {
+    height: 42px;
+    flex: 0 0 auto;
+    padding: 0 18px;
+    border: none;
+    border-radius: 13px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(91, 124, 250, .28);
+    transition: transform .15s, filter .2s, box-shadow .2s;
+  }
+  #send:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 10px 22px rgba(91, 124, 250, .36); }
+  #send:active { transform: translateY(0) scale(.99); }
+
+  /* ---------- Footer ---------- */
+  .footer {
+    flex: 0 0 auto;
+    padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .footer a { color: var(--muted); text-decoration: none; }
+  .footer a:hover { color: var(--accent); text-decoration: underline; }
+
+  /* ---------- AI pet corner ---------- */
+  #pet-container {
+    position: fixed;
+    right: 16px;
+    bottom: 112px;
+    z-index: 50;
+    pointer-events: none;
+  }
+  .pet-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    filter: drop-shadow(0 14px 26px rgba(31, 45, 74, .2));
+  }
+  .pet-fallback[hidden] { display: none; }
+  .pet-emoji {
+    width: 64px;
+    height: 64px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 34px;
+    line-height: 1;
+    animation: pet-float 3.4s ease-in-out infinite;
+  }
+  .pet-name {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    color: var(--text-soft);
+  }
+  @keyframes pet-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+
+  /* Keep the message lane clear of the fixed pet on narrower viewports. */
+  @media (max-width: 1280px) {
+    #messages { padding-right: 132px; }
+  }
+  @media (max-width: 720px) {
+    #chat {
+      width: 100%;
+      margin: 0;
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+    }
+    #topbar { gap: 8px; padding: 10px 12px; }
+    #status { padding: 5px 8px; font-size: 11px; }
+    #room-label { font-size: 15px; text-align: left; }
+    #messages { padding: 14px 12px 96px; padding-right: 78px; }
+    .msg-wrap { max-width: 90%; }
+    .msg { padding: 8px 12px; }
+    #bar { gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    #file-btn { width: 40px; height: 40px; }
+    #send { height: 40px; padding: 0 14px; }
+    #pet-container { right: 10px; bottom: 104px; }
+    .pet-emoji { width: 54px; height: 54px; font-size: 28px; }
+    .pet-name { font-size: 9px; }
+    .footer { padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+  }
+  @media (max-width: 420px) {
+    #room-label { font-size: 14px; }
+    .tagline { font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* ---------- Connection diagnostics panel ---------- */
+  .diag-btn {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    color: var(--text-soft);
+    cursor: pointer;
+    transition: background .2s, border-color .2s, transform .15s;
+  }
+  .diag-btn:hover { background: var(--panel-strong); border-color: var(--border-strong); transform: translateY(-1px); }
+  .diag-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .diag-btn.badge::after {
+    content: "";
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+    top: 6px; right: 6px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+  #diag-panel {
+    display: none;
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 100;
+    width: min(380px, calc(100% - 32px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(var(--blur)) saturate(140%);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+    font-size: 13px;
+    color: var(--text);
+    animation: diag-in .2s cubic-bezier(.2,.7,.2,1);
+  }
+  @keyframes diag-in {
+    from { opacity: 0; transform: translateY(-6px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  #diag-panel.open { display: block; }
+  .diag-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .diag-title { font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
+  .diag-close {
+    width: 24px; height: 24px;
+    display: grid; place-items: center;
+    border-radius: 7px; border: none;
+    background: transparent; color: var(--muted);
+    cursor: pointer;
+  }
+  .diag-close:hover { background: var(--panel-soft); color: var(--text); }
+  .diag-close svg { width: 14px; height: 14px; }
+  .diag-section { margin-bottom: 14px; }
+  .diag-section-title {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 6px;
+  }
+  .diag-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--border);
+  }
+  .diag-row:last-child { border-bottom: none; }
+  .diag-label { color: var(--text-soft); min-width: 0; font-size: 12.5px; }
+  .diag-label .diag-sub {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 1px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .diag-badge {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    white-space: nowrap;
+  }
+  .diag-badge.ok   { background: rgba(34, 197, 94, .14); color: #16a34a; }
+  .diag-badge.warn { background: rgba(245, 158, 11, .14); color: #d97706; }
+  .diag-badge.err  { background: rgba(229, 72, 77, .14); color: #dc2626; }
+  .diag-badge.info { background: rgba(59, 130, 246, .14); color: #2563eb; }
+  [data-theme="dark"] .diag-badge.ok   { background: rgba(34, 197, 94, .2); color: #4ade80; }
+  [data-theme="dark"] .diag-badge.warn { background: rgba(245, 158, 11, .2); color: #fbbf24; }
+  [data-theme="dark"] .diag-badge.err  { background: rgba(229, 72, 77, .2); color: #f87171; }
+  [data-theme="dark"] .diag-badge.info { background: rgba(59, 130, 246, .2); color: #60a5fa; }
+  .diag-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .diag-btn-row {
+    flex: 1;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s, border-color .2s;
+  }
+  .diag-btn-row:hover { background: var(--panel-strong); border-color: var(--border-strong); }
+  .diag-hint {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(229, 72, 77, .08);
+    border: 1px solid rgba(229, 72, 77, .25);
+    color: var(--danger);
+    font-size: 12px;
+    line-height: 1.5;
+    display: none;
+  }
+  .diag-hint.show { display: block; }
+  [data-theme="dark"] .diag-hint { background: rgba(229, 72, 77, .15); }
+  .diag-hint.ok { background: rgba(34, 197, 94, .08); border-color: rgba(34, 197, 94, .25); color: #16a34a; display: none; }
+  [data-theme="dark"] .diag-hint.ok { background: rgba(34, 197, 94, .15); color: #4ade80; }
+  .diag-hint.ok.show { display: block; }
+
+  @media (max-width: 720px) {
+    #diag-panel { top: 8px; right: 8px; width: calc(100% - 16px); max-height: calc(100vh - 16px); }
+  }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="setup-card">
+    <div class="setup-head">
+      <div class="brand-row">
+        <span class="brand-orb" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>
+        </span>
+        <div>
+          <h1 class="brand">One File Chat</h1>
+          <p class="tagline">A tiny, serverless room for your people.</p>
+        </div>
+      </div>
+      <button class="theme-toggle icon-btn" type="button" aria-label="Switch to dark theme" title="Switch theme">
+        <svg class="icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+    <div class="field">
+      <label for="name">Your name</label>
+      <input id="name" placeholder="e.g. Ada" autocomplete="nickname" />
+    </div>
+    <div class="field">
+      <label for="room">Room name</label>
+      <input id="room" placeholder="anything you like" autocomplete="off" />
+    </div>
+    <button id="go" type="button">Join room</button>
+    <p class="setup-note">No server. No account. Just peer-to-peer.</p>
+  </div>
+</div>
+
+<div id="chat">
+  <header id="topbar">
+    <div id="status" tabindex="0" role="status" title="Online users">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-text">Connecting...</span>
+      <div id="status-popup"></div>
+    </div>
+    <span id="room-label"></span>
+    <div class="top-actions">
+      <button id="diag-btn" class="diag-btn" type="button" aria-label="Connection diagnostics" title="Connection diagnostics">
+        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z"/></svg>
+      </button>
+      <button class="theme-toggle icon-btn" type="button" aria-label="Switch to dark theme" title="Switch theme">
+        <svg class="icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <a href="#" id="logout" class="logout-link" title="Leave and clear your saved name">Logout</a>
+    </div>
+  </header>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="bar">
+    <label id="file-btn" title="Send file" aria-label="Send file">
+      <svg viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+      <input type="file" id="file-input" hidden />
+    </label>
+    <textarea id="msg" placeholder="Message..." title="Shift+Enter for a new line" rows="1"></textarea>
+    <button id="send" type="button">Send</button>
+  </div>
+</div>
+
+<div id="pet-container" aria-live="polite"></div>
+
+<div class="footer"><a href="https://github.com/kgacorp/onefilechat" target="_blank" rel="noopener">Github</a> | <a href="https://raw.githubusercontent.com/kgacorp/onefilechat/refs/heads/main/README.md" target="_blank" rel="noopener">Disclaimer</a> | A product of <a href="https://kgacorp.com/" target="_blank" rel="noopener">KGA</a></div>
+
+<div id="diag-panel" role="dialog" aria-label="Connection diagnostics">
+  <div class="diag-head">
+    <div class="diag-title">🔌 连接诊断</div>
+    <button class="diag-close" id="diag-close" type="button" aria-label="Close diagnostics">
+      <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="diag-section">
+    <div class="diag-section-title">信令服务器 (MQTT Broker) 可达性</div>
+    <div id="broker-list"></div>
+  </div>
+
+  <div class="diag-section">
+    <div class="diag-section-title">房间内状态</div>
+    <div class="diag-row">
+      <div class="diag-label">当前房间<div class="diag-sub" id="diag-room">—</div></div>
+      <div class="diag-badge info" id="diag-room-badge">未加入</div>
+    </div>
+    <div class="diag-row">
+      <div class="diag-label">在线人数<div class="diag-sub" id="diag-peers-names">—</div></div>
+      <div class="diag-badge info" id="diag-peers-badge">0</div>
+    </div>
+    <div class="diag-row">
+      <div class="diag-label">你的 User ID<div class="diag-sub" id="diag-uid">—</div></div>
+      <div class="diag-badge info">本机</div>
+    </div>
+  </div>
+
+  <div id="diag-hint-bad" class="diag-hint"></div>
+  <div id="diag-hint-good" class="diag-hint ok"></div>
+
+  <div class="diag-btns">
+    <button class="diag-btn-row" id="diag-retest" type="button">🔄 重新检测</button>
+  </div>
+</div>
+
+<script>document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });</script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+<script type="module">
+import { joinRoom, getRelaySockets, defaultRelayUrls } from 'https://esm.sh/@trystero-p2p/mqtt';
+
+const $ = id => document.getElementById(id);
+function el(t,a={},c=[]){const e=document.createElement(t);for(const[k,v]of Object.entries(a))k==='text'?e.textContent=v:k==='html'?e.innerHTML=v:k.startsWith('on')?e[k]=v:k==='style'&&typeof v==='object'?Object.assign(e.style,v):e.setAttribute(k,v);for(const n of[].concat(c))e.appendChild(typeof n==='string'?document.createTextNode(n):n);return e}
+
+// ---------- Connection diagnostics ----------
+let diagTimer = null;
+let diagClosed = false;     // 标记：面板是否已关闭（忽略 runBrokerTests 的后续 DOM 操作）
+let diagRunCount = 0;       // 标记：当前 runBrokerTests 序号，防止过时结果回写
+function relayShort(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname;
+  } catch { return url; }
+}
+function testBroker(url, timeoutMs = 3000) {
+  return new Promise(resolve => {
+    let ws, done = false;
+    const finish = (ok, detail) => {
+      if (done) return;
+      done = true;
+      if (ws) { try { ws.onopen = ws.onclose = ws.onerror = null; ws.close(); } catch {} }
+      resolve({ ok, detail });
+    };
+    try {
+      ws = new WebSocket(url);
+      const t = setTimeout(() => finish(false, '超时 (3s)'), timeoutMs);
+      ws.onopen = () => { clearTimeout(t); finish(true, '可达'); };
+      ws.onerror = () => { clearTimeout(t); finish(false, '连接被拒绝或被阻断'); };
+      ws.onclose = () => { clearTimeout(t); finish(false, '握手失败 / 立即关闭'); };
+    } catch (err) {
+      finish(false, 'WebSocket API 异常: ' + err.message);
+    }
+  });
+}
+async function runBrokerTests() {
+  const runId = ++diagRunCount;
+  diagClosed = false;
+  const list = $('broker-list');
+  list.innerHTML = '';
+  list.appendChild(el('div', { class: 'diag-row' }, [
+    el('div', { class: 'diag-label', textContent: '检测中…' }),
+    el('div', { class: 'diag-badge info', textContent: '…' })
+  ]));
+  const results = await Promise.all(defaultRelayUrls.map(async url => {
+    const r = await testBroker(url);
+    return { url, ...r };
+  }));
+  // 如果面板已经关闭 / 有更新的一轮检测在跑 → 直接丢弃结果
+  if (diagClosed || runId !== diagRunCount) return;
+  list.innerHTML = '';
+  let okCount = 0;
+  for (const { url, ok, detail } of results) {
+    if (ok) okCount++;
+    list.appendChild(el('div', { class: 'diag-row' }, [
+      el('div', { class: 'diag-label' }, [
+        document.createTextNode(relayShort(url)),
+        el('div', { class: 'diag-sub', textContent: url })
+      ]),
+      el('div', {
+        class: 'diag-badge ' + (ok ? 'ok' : 'err'),
+        textContent: ok ? '✅ 可达' : ('❌ ' + detail)
+      })
+    ]));
+  }
+  // 更新 badge 提示
+  const hintBad = $('diag-hint-bad'), hintGood = $('diag-hint-good');
+  hintBad.classList.remove('show'); hintGood.classList.remove('show');
+  if (okCount === 0) {
+    hintBad.textContent = '⚠️ 你的网络无法连接任何 Trystero 公共 MQTT broker。消息发不出去 / 没人能看到你是正常的。解决办法：换网络（手机热点常能通）、开代理、或等待几分钟再试。';
+    hintBad.classList.add('show');
+    $('diag-btn').classList.add('badge');
+  } else if (okCount < results.length) {
+    hintBad.textContent = 'ℹ️ 部分 broker 被屏蔽。Trystero 会优先选能连上的，通常不影响聊天。';
+    hintBad.classList.add('show');
+  } else {
+    hintGood.textContent = '✅ 网络层面全部 broker 可达。如果仍然看不到朋友，请让他们也点这里跑一下诊断。';
+    hintGood.classList.add('show');
+    $('diag-btn').classList.remove('badge');
+  }
+  return results;
+}
+function trysteroBrokerStatus() {
+  if (diagClosed) return;
+  const sockets = getRelaySockets();
+  const list = $('broker-list');
+  if (!list) return;
+  [...list.querySelectorAll('.diag-row')].forEach((row, i) => {
+    const badge = row.querySelector('.diag-badge');
+    if (!badge || i >= sockets.length) return;
+    const s = sockets[i];
+    if (!s) return;
+    const connected = !!s.connected && !s.disconnecting && !s.disconnected;
+    badge.className = 'diag-badge ' + (connected ? 'ok' : 'warn');
+    badge.textContent = connected ? '🔗 已连接' : (s.disconnecting ? '断开中…' : (s.disconnected ? '已断开' : '连接中…'));
+  });
+}
+function refreshRoomStatus(room, profile) {
+  if (diagClosed) return;
+  $('diag-room').textContent = currentRoom || '—';
+  $('diag-room-badge').textContent = currentRoom ? '已加入' : '未加入';
+  const all = profile ? profile.getAll() : {};
+  const peers = Object.entries(all).map(([uid, p]) => ({ uid, name: p?.name || 'unknown' }));
+  const names = [myName, ...peers.filter(p => p.name !== myName).map(p => p.name)];
+  $('diag-peers-badge').textContent = names.length;
+  $('diag-peers-names').textContent = names.join(', ') || '—';
+  let selfUid = '—';
+  if (profile) {
+    const entry = Object.entries(all).find(([, p]) => p?.name === myName);
+    if (entry) selfUid = entry[0];
+  }
+  $('diag-uid').textContent = selfUid;
+}
+function openDiag() {
+  diagClosed = false;
+  $('diag-panel').classList.add('open');
+  runBrokerTests();
+  if (diagTimer) clearInterval(diagTimer);
+  diagTimer = setInterval(() => {
+    if (diagClosed) return;
+    trysteroBrokerStatus();
+    if (window.__diagRoom && window.__diagProfile) refreshRoomStatus(window.__diagRoom, window.__diagProfile);
+  }, 3000);
+}
+function closeDiag() {
+  diagClosed = true;
+  $('diag-panel').classList.remove('open');
+  if (diagTimer) { clearInterval(diagTimer); diagTimer = null; }
+}
+$('diag-btn').addEventListener('click', () => {
+  if ($('diag-panel').classList.contains('open')) closeDiag();
+  else openDiag();
+});
+$('diag-close').addEventListener('click', (e) => { e.stopPropagation(); closeDiag(); });
+$('diag-retest').addEventListener('click', (e) => { e.stopPropagation(); runBrokerTests(); });
+// 点面板外关闭
+document.addEventListener('click', (e) => {
+  const panel = $('diag-panel');
+  if (!panel.classList.contains('open')) return;
+  if (panel.contains(e.target) || e.target.closest('#diag-btn')) return;
+  closeDiag();
+});
+// ESC 键关闭
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('diag-panel').classList.contains('open')) closeDiag();
+});
+// 页面加载后立即预检测一次（不等待 joinRoom）
+runBrokerTests();
+
+// ---------- Theme ----------
+const themeToggles = document.querySelectorAll('.theme-toggle');
+function syncThemeControls() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeToggles.forEach(btn => {
+    btn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    btn.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  });
+  const meta = $('theme-color');
+  if (meta) meta.setAttribute('content', dark ? '#0a0f1d' : '#eef3ff');
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('chat_theme', next); } catch (e) {}
+  syncThemeControls();
+}
+themeToggles.forEach(btn => btn.addEventListener('click', toggleTheme));
+syncThemeControls();
+
+$('logout').addEventListener('click', (e) => {
+  e.preventDefault();
+  localStorage.removeItem('chat_name');
+  location.reload();
+});
+
+// ---------- Deterministic room companion (agent-pet) ----------
+const PET_POOL = ['totoro', 'clippy', 'homelander', 'guga', 'furina', 'patamon'];
+const PET_META = {
+  totoro:     { name: 'Totoro',     emoji: '🌿' },
+  clippy:     { name: 'Clippy',     emoji: '📎' },
+  homelander: { name: 'Homelander', emoji: '🦸' },
+  guga:       { name: 'Guga',       emoji: '🦊' },
+  furina:     { name: 'Furina',     emoji: '💧' },
+  patamon:    { name: 'Patamon',    emoji: '🐹' }
+};
+// Official agent-pet build (npm package). The docs' pages.dev /v0.8/ path
+// currently serves the docs HTML instead of JS, so pin the npm bundle on jsDelivr.
+const AGENT_PET_SRC = 'https://cdn.jsdelivr.net/npm/agent-pet@0.8.6/dist/agent-pet-widget.iife.js';
+let petStarted = false;
+
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+function petSeed() {
+  const nick = (myName || '').trim();
+  if (nick) return nick;
+  let localId = '';
+  try { localId = localStorage.getItem('chat_local_id') || ''; } catch (e) {}
+  if (!localId) {
+    localId = 'local-' + Date.now().toString(36) + '-' +
+      (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
+    try { localStorage.setItem('chat_local_id', localId); } catch (e) {}
+  }
+  return 'room:' + (currentRoom || 'lobby') + ':' + localId;
+}
+function petSpriteUrl(id) {
+  return 'https://codex-pets.net/assets/pets/' + encodeURIComponent(id) + '/spritesheet.webp';
+}
+function loadAgentPetScript() {
+  return new Promise(resolve => {
+    if (window.AgentPet) { resolve(true); return; }
+    const existing = document.querySelector('script[data-agent-pet-loader]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(!!window.AgentPet), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = AGENT_PET_SRC;
+    s.async = true;
+    s.dataset.autoMount = 'false';
+    s.dataset.agentPetLoader = '';
+    const timer = setTimeout(() => resolve(!!window.AgentPet), 8000);
+    s.onload = () => { clearTimeout(timer); resolve(!!window.AgentPet); };
+    s.onerror = () => { clearTimeout(timer); resolve(false); };
+    document.head.appendChild(s);
+  });
+}
+function preloadImage(url) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
+function showFallbackPet(meta) {
+  const c = $('pet-container');
+  c.innerHTML = '';
+  const fallback = el('div', { class: 'pet-fallback', title: meta.name + ' — your room companion' }, [
+    el('div', { class: 'pet-emoji', text: meta.emoji }),
+    el('div', { class: 'pet-name', text: meta.name })
+  ]);
+  c.appendChild(fallback);
+}
+function hideFallbackPet() {
+  const fallback = $('pet-container').querySelector('.pet-fallback');
+  if (fallback) fallback.hidden = true;
+}
+function mountAgentPet(petId, meta) {
+  const mobile = window.matchMedia('(max-width: 720px)').matches;
+  const pos = { right: mobile ? 10 : 16, bottom: mobile ? 104 : 112 };
+  const storageKey = 'onefilechat:pet:' + petId;
+  try {
+    // Seed the widget's persisted position so it always sits above the composer.
+    localStorage.setItem(storageKey + ':position', JSON.stringify(pos));
+    localStorage.setItem(storageKey + ':hidden', '0');
+  } catch (e) {}
+
+  window.AgentPet.mount({
+    target: $('pet-container'),
+    storageKey
+  });
+  // agent-pet 0.8.6 registers its config listener after mount(), so apply the
+  // pet config in a second step; otherwise the sprite never becomes active.
+  window.AgentPet.configure({
+    name: meta.name,
+    imageUrl: petSpriteUrl(petId),
+    useCodexAtlas: true,
+    storageKey
+  });
+  window.AgentPet.show();
+  window.AgentPet.play('greeting');
+
+  const host = $('pet-container').querySelector('[data-agent-pet-host]');
+  const root = host && host.shadowRoot && host.shadowRoot.querySelector('.ap-overlay');
+  if (root) {
+    root.style.right = pos.right + 'px';
+    root.style.bottom = pos.bottom + 'px';
+  }
+  if (host && host.shadowRoot) {
+    const style = document.createElement('style');
+    style.textContent = '.ap-bubble { max-width: 128px; } @media (max-width: 720px) { .ap-sprite { transform: scale(.64); transform-origin: bottom right; } .ap-bubble { display: none !important; } }';
+    host.shadowRoot.appendChild(style);
+  }
+}
+async function initPet(seed) {
+  if (petStarted) return;
+  petStarted = true;
+  const petId = PET_POOL[fnv1a(seed) % PET_POOL.length];
+  const meta = PET_META[petId] || { name: petId, emoji: '🐾' };
+
+  // Instant visual presence; upgraded to the animated pet when the CDN responds.
+  showFallbackPet(meta);
+  const [spriteOk, scriptOk] = await Promise.all([
+    preloadImage(petSpriteUrl(petId)),
+    loadAgentPetScript()
+  ]);
+  if (!spriteOk || !scriptOk || !window.AgentPet) return;
+
+  hideFallbackPet();
+  try {
+    mountAgentPet(petId, meta);
+  } catch (err) {
+    console.warn('agent-pet mount failed; keeping emoji fallback.', err);
+    showFallbackPet(meta);
+  }
+}
+
+// ---------- Chat helpers ----------
+function scrollDown() { const m = $('messages'); m.scrollTop = m.scrollHeight; }
+function hsl(n, s, l) { n = String(n ?? ''); let h = 2166136261; for (let i = 0; i < n.length; i++) { h ^= n.charCodeAt(i); h = Math.imul(h, 16777619); } return 'hsl(' + ((h >>> 0) % 360) + ',' + s + '%,' + l + '%)'; }
+function sizeLabel(b) { const kb = b / 1024; return kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.round(kb) + ' KB'; }
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function ping() {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.connect(g);
+  g.connect(audioCtx.destination);
+  o.frequency.value = 800;
+  g.gain.value = 0.15;
+  o.start();
+  o.stop(audioCtx.currentTime + 0.1);
+}
+
+const renderer = new marked.Renderer();
+renderer.link = ({ href, text }) => '<a href="' + href + '" target="_blank" rel="noopener">' + text + '</a>';
+marked.setOptions({ renderer });
+
+let sendMsg, files, myName, currentRoom = '', lastSender = '';
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) $('room').value = urlRoom;
+const savedName = localStorage.getItem('chat_name');
+if (savedName) $('name').value = savedName;
+
+function getHistory() { return JSON.parse(localStorage.getItem('chat_' + currentRoom) || '[]'); }
+function setHistory(h) { localStorage.setItem('chat_' + currentRoom, JSON.stringify(h)); }
+function mergeHistory(remote) {
+  const local = getHistory();
+  const key = m => m.ts + '|' + m.name + '|' + m.text;
+  const merged = [...new Map([...local, ...remote].map(m => [key(m), m])).values()].sort((a, b) => a.ts - b.ts);
+  if (merged.length === local.length) return;
+  setHistory(merged);
+  $('messages').innerHTML = '';
+  lastSender = '';
+  merged.forEach(m => addMsg(m.name, m.text, m.ts, false));
+}
+
+function msgWrap(name, children) {
+  const cls = name === myName ? 'me' : 'them';
+  const showLabel = cls !== 'me' && name !== lastSender;
+  lastSender = name;
+  const label = el('div', { class: 'msg-name', text: name });
+  if (!showLabel) label.style.display = 'none';
+  const wrap = el('div', { class: 'msg-wrap ' + cls }, [label, ...children]);
+  if (showLabel) wrap.classList.add('show-name');
+  wrap.style.setProperty('--sender', hsl(name, 70, 55));
+  $('messages').appendChild(wrap);
+  scrollDown();
+  return wrap;
+}
+
+function addSystemMsg(text) {
+  const d = el('div', { class: 'msg sys', text });
+  const wrap = el('div', { class: 'msg-wrap sys' }, [d]);
+  $('messages').appendChild(wrap);
+  lastSender = '';
+  scrollDown();
+}
+
+function addMsg(name, text, ts = Date.now(), save = true) {
+  const d = el('div', {
+    class: 'msg markdown-body',
+    title: new Date(ts).toLocaleString(),
+    html: DOMPurify.sanitize(marked.parse(text), { ADD_ATTR: ['target'] })
+  });
+  if (text.startsWith('[File: ')) d.style.fontStyle = 'italic';
+  msgWrap(name, [d]);
+  if (save) {
+    const h = getHistory();
+    h.push({ name, text, ts });
+    setHistory(h);
+  }
+}
+
+function addFileMsg(sender, fileName, fileType, blob, ts = Date.now(), save = true) {
+  const url = URL.createObjectURL(blob);
+  const items = [];
+  if (fileType.startsWith('image/'))
+    items.push(el('img', { src: url, onclick: () => window.open(url, '_blank') }));
+  items.push(el('a', { href: url, download: fileName, target: '_blank', text: fileName }));
+  items.push(el('span', { class: 'file-size', text: sizeLabel(blob.size) }));
+  const d = el('div', {
+    class: 'msg',
+    title: new Date(ts).toLocaleString()
+  }, [el('div', { class: 'file-msg' }, items)]);
+  msgWrap(sender, [d]);
+  if (save) {
+    const h = getHistory();
+    h.push({ name: sender, text: '[File: ' + fileName + ' (' + sizeLabel(blob.size) + ')]', ts });
+    setHistory(h);
+  }
+}
+
+function addFileProgress(sender, fileName, id) {
+  const d = el('div', {
+    class: 'msg sys'
+  }, [el('div', { class: 'file-msg' }, [
+    el('span', { class: 'file-status', text: 'Receiving ' + fileName + '...' })
+  ])]);
+  const wrap = el('div', { class: 'msg-wrap sys' }, [d]);
+  wrap.id = 'fp-' + id;
+  $('messages').appendChild(wrap);
+  scrollDown();
+}
+
+function updateFileProgress(id, pct) {
+  const s = $('fp-' + id)?.querySelector('.file-status');
+  if (s) {
+    s.textContent = s.textContent.replace(/\.\.\..*/, '... ' + Math.round(pct * 100) + '%');
+    scrollDown();
+  }
+}
+
+function completeFileProgress(id, sender, fileName, fileType, blob, ts) {
+  const fp = $('fp-' + id);
+  if (fp) fp.remove();
+  addFileMsg(sender, fileName, fileType, blob, ts);
+}
+
+function sendText() {
+  const t = msgEl.value.trim();
+  if (!t || !sendMsg) return;
+  const ts = Date.now();
+  sendMsg({ n: myName, t, ts });
+  addMsg(myName, t, ts);
+  msgEl.value = '';
+  msgEl.style.height = 'auto';
+}
+
+async function sendFile(file, fileName) {
+  if (!files) return;
+  if (file.size > 50 * 1024 * 1024) { alert('File too large (max 50MB)'); return; }
+  const id = Date.now() + '-' + Math.random().toString(36).slice(2);
+  const ts = Date.now();
+  addFileMsg(myName, fileName, file.type, file, ts);
+  await files.send(file, { metadata: { id, name: fileName, type: file.type, sender: myName, ts } });
+}
+
+function join() {
+  myName = $('name').value.trim();
+  const r = $('room').value.trim();
+  if (!myName || !r) return;
+  localStorage.setItem('chat_name', myName);
+  currentRoom = r;
+  history.replaceState(null, '', '?room=' + encodeURIComponent(r));
+
+  $('setup').style.display = 'none';
+  $('chat').style.display = 'flex';
+  $('room-label').textContent = r;
+  getHistory().forEach(m => addMsg(m.name, m.text, m.ts, false));
+  addSystemMsg('You joined "' + r + '"');
+  initPet(petSeed());
+
+  const room = joinRoom({ appId: 'onetimechat-phan' }, r);
+  const chat = room.makeAction('chat');
+  const sync = room.makeAction('sync');
+  const profile = room.makeUserState('profile', { name: 'Anon' });
+  files = room.makeAction('file');
+  sendMsg = chat.send;
+  profile.set({ name: myName });
+  // 给诊断面板用的引用
+  window.__diagRoom = room;
+  window.__diagProfile = profile;
+  const diagUpdate = () => refreshRoomStatus(room, profile);
+  diagUpdate();
+  const peerName = (userId) => profile.getAll()[userId]?.name || 'unknown';
+  const updateStatus = () => {
+    const all = profile.getAll();
+    const names = [myName, ...Object.values(all).map(p => p.name).filter(n => n !== myName)];
+    $('status-text').textContent = names.length + ' online';
+    const popup = $('status-popup');
+    popup.innerHTML = '';
+    names.forEach(n => {
+      const row = document.createElement('div');
+      row.style.color = hsl(n, 70, 55);
+      row.textContent = n;
+      popup.appendChild(row);
+    });
+  };
+  updateStatus();
+
+  room.onUserJoin(({ userId }) => {
+    updateStatus();
+    diagUpdate();
+    const h = getHistory();
+    if (h.length) sync.send(h, userId);
+  });
+  room.onUserLeave(() => { updateStatus(); diagUpdate(); });
+  profile.onChange(() => { updateStatus(); diagUpdate(); });
+  chat.onMessage((d) => {
+    addMsg(d.n, d.t, d.ts || Date.now());
+    ping();
+  });
+  sync.onMessage(mergeHistory);
+  files.onReceive(({ metadata, userId }) => {
+    addFileProgress(metadata.sender || peerName(userId), metadata.name, metadata.id);
+    return true;
+  });
+  files.onReceiveProgress((p, { metadata }) => updateFileProgress(metadata.id, p));
+  files.onMessage((bytes, { userId, metadata }) => {
+    const sender = metadata.sender || peerName(userId);
+    const blob = new Blob([bytes], { type: metadata.type });
+    completeFileProgress(metadata.id, sender, metadata.name, metadata.type, blob, metadata.ts || Date.now());
+    ping();
+  });
+}
+
+const msgEl = $('msg');
+$('go').onclick = join;
+const enterJoin = e => { if (e.key === 'Enter') join(); };
+$('name').onkeydown = enterJoin;
+$('room').onkeydown = enterJoin;
+$('send').onclick = sendText;
+msgEl.onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendText();
+  }
+};
+msgEl.oninput = () => {
+  msgEl.style.height = 'auto';
+  msgEl.style.height = msgEl.scrollHeight + 'px';
+};
+$('file-input').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (f) {
+    await sendFile(f, f.name);
+    e.target.value = '';
+  }
+};
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  if (!files) return;
+  for (const f of e.dataTransfer.files) await sendFile(f, f.name);
+});
+document.addEventListener('paste', async (e) => {
+  const items = e.clipboardData?.items;
+  if (!items || !files) return;
+  for (const item of items) {
+    if (!item.type.startsWith('image/')) continue;
+    e.preventDefault();
+    await sendFile(item.getAsFile(), 'clipboard-' + Date.now() + '.' + item.type.split('/')[1]);
+    break;
+  }
+});
+if (savedName && urlRoom) join();
+</script>
+</body>
+</html>
