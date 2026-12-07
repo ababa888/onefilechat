@@ -1,0 +1,151 @@
+{
+  "id": "dog",
+  "name": "Doggo",
+  "version": "1.0.0",
+  "size": 48,
+  "capabilities": [
+    "idle",
+    "walk",
+    "run",
+    "jump",
+    "sit",
+    "sleep",
+    "pee",
+    "fall"
+  ],
+  "poses": {
+    "front": "dog-front.svg",
+    "side": "dog-side.svg",
+    "sleep": "dog-sleep.svg",
+    "pee": "dog-pee.svg",
+    "jump": "dog-jump.svg",
+    "sit": "dog-sit.svg",
+    "crouch": "dog-crouch.svg",
+    "land": "dog-land.svg"
+  },
+  "statePoses": {
+    "idle": "front",
+    "sit": "sit",
+    "walk": "side",
+    "run": "side",
+    "sleep": "sleep",
+    "pee": "pee",
+    "jump": "jump",
+    "fall": "jump",
+    "success": "front",
+    "pet": "front",
+    "loading": "front",
+    "error": "front",
+    "drag": "jump",
+    "crouch": "crouch",
+    "land": "land"
+  },
+  "colorPalette": {
+    "body": {
+      "label": "Body",
+      "default": "#D4943A"
+    },
+    "belly": {
+      "label": "Belly",
+      "default": "#F0D090"
+    },
+    "ears": {
+      "label": "Ears",
+      "default": "#8B5E2B"
+    },
+    "detail": {
+      "label": "Details",
+      "default": "#2D2D2D"
+    },
+    "eyes": {
+      "label": "Eyes",
+      "default": "#FFFFFF"
+    },
+    "tongue": {
+      "label": "Tongue",
+      "default": "#FF6B8A"
+    }
+  },
+  "limits": {
+    "gravity": 900,
+    "walkSpeed": 80,
+    "walkAccel": 450,
+    "jumpForce": 350,
+    "friction": 8
+  },
+  "states": {
+    "idle": {
+      "minDuration": 3500,
+      "maxDuration": 7500
+    },
+    "walk": {
+      "minDuration": 2000,
+      "maxDuration": 5000
+    },
+    "run": {
+      "minDuration": 1500,
+      "maxDuration": 3000
+    },
+    "sit": {
+      "minDuration": 3000,
+      "maxDuration": 6000
+    },
+    "sleep": {
+      "minDuration": 5000,
+      "maxDuration": 10000
+    },
+    "pee": {
+      "minDuration": 2000,
+      "maxDuration": 4000
+    },
+    "jump": {},
+    "fall": {}
+  },
+  "transitions": {
+    "idle": {
+      "walk": 35,
+      "run": 10,
+      "jump": 5,
+      "sit": 20,
+      "sleep": 5,
+      "idle": 25
+    },
+    "walk": {
+      "idle": 30,
+      "run": 20,
+      "jump": 10,
+      "sit": 10,
+      "pee": 10,
+      "walk": 20
+    },
+    "run": {
+      "idle": 40,
+      "walk": 20,
+      "jump": 15,
+      "run": 25
+    },
+    "sit": {
+      "idle": 40,
+      "walk": 25,
+      "sleep": 20,
+      "jump": 15
+    },
+    "sleep": {
+      "idle": 50,
+      "sit": 30,
+      "walk": 20
+    },
+    "pee": {
+      "idle": 60,
+      "walk": 30,
+      "sit": 10
+    },
+    "jump": {
+      "idle": 100
+    },
+    "fall": {
+      "idle": 100
+    }
+  },
+  "rig": "dog"
+}

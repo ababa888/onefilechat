@@ -96,6 +96,10 @@
     height: 100dvh;
     display: flex;
     flex-direction: column;
+    /* Bottom "runway" for the AI pet: the NanoNomad engine walks the viewport
+       floor, so reserve a lane there. Keeps the pet from overlapping the
+       composer / Send button and preserves a spot that is always clickable. */
+    padding-bottom: 58px;
     color: var(--text);
     background:
       radial-gradient(900px 600px at 12% -8%, rgba(91, 124, 250, 0.24), transparent 60%),
@@ -105,6 +109,14 @@
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+  /* NanoNomad draws its "floor" from the padding-bottom of a fixed, hidden
+     probe div it appends to <body>. A few px there lifts the pet off the
+     window's last pixel (its feet/shadow sat exactly on the edge) and keeps
+     the OS safe-area inset intact. Only that probe matches: the two other
+     ignored nodes are a <header> and a plain <div> with no inline style. */
+  body > div[data-nanonomad-ignore=""][style*="hidden"] {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px) !important;
   }
   [data-theme="dark"] body {
     background:
@@ -508,11 +520,13 @@
   .footer a { color: var(--muted); text-decoration: none; }
   .footer a:hover { color: var(--accent); text-decoration: underline; }
 
-  /* ---------- AI pet corner ---------- */
+  /* ---------- AI pet corner ----------
+     #pet-container hosts the degraded emoji fallback only. The live NanoNomad
+     engine mounts its own fixed container on <body> and roams the page floor. */
   #pet-container {
     position: fixed;
-    right: 16px;
-    bottom: 112px;
+    right: 18px;
+    bottom: 6px;
     z-index: 50;
     pointer-events: none;
   }
@@ -555,12 +569,16 @@
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-5px); }
   }
-
-  /* Keep the message lane clear of the fixed pet on narrower viewports. */
-  @media (max-width: 1280px) {
-    #messages { padding-right: 132px; }
+  /* Reaction pulse for the degraded emoji companion (live pet uses engine reactions). */
+  .pet-fallback.react .pet-emoji { animation: pet-bounce .55s cubic-bezier(.2, .7, .3, 1.4); }
+  @keyframes pet-bounce {
+    0% { transform: translateY(0) scale(1); }
+    35% { transform: translateY(-9px) scale(1.12, .92); }
+    70% { transform: translateY(0) scale(.94, 1.06); }
+    100% { transform: translateY(0) scale(1); }
   }
   @media (max-width: 720px) {
+    body { padding-bottom: 46px; }
     #chat {
       width: 100%;
       margin: 0;
@@ -571,14 +589,14 @@
     #topbar { gap: 8px; padding: 10px 12px; }
     #status { padding: 5px 8px; font-size: 11px; }
     #room-label { font-size: 15px; text-align: left; }
-    #messages { padding: 14px 12px 96px; padding-right: 78px; }
+    #messages { padding: 14px 12px 20px; }
     .msg-wrap { max-width: 90%; }
     .msg { padding: 8px 12px; }
     #bar { gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
     #file-btn { width: 40px; height: 40px; }
     #send { height: 40px; padding: 0 14px; }
-    #pet-container { right: 10px; bottom: 104px; }
-    .pet-emoji { width: 54px; height: 54px; font-size: 28px; }
+    #pet-container { right: 10px; bottom: 3px; }
+    .pet-emoji { width: 46px; height: 46px; font-size: 24px; }
     .pet-name { font-size: 9px; }
     .footer { padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
   }
@@ -769,7 +787,7 @@
 </div>
 
 <div id="chat">
-  <header id="topbar">
+  <header id="topbar" data-nanonomad-ignore>
     <div id="status" tabindex="0" role="status" title="Online users">
       <span class="status-dot" aria-hidden="true"></span>
       <span id="status-text">Connecting...</span>
@@ -800,7 +818,7 @@
 
 <div id="pet-container" aria-live="polite"></div>
 
-<div class="footer"><a href="https://github.com/kgacorp/onefilechat" target="_blank" rel="noopener">Github</a> | <a href="https://raw.githubusercontent.com/kgacorp/onefilechat/refs/heads/main/README.md" target="_blank" rel="noopener">Disclaimer</a> | A product of <a href="https://kgacorp.com/" target="_blank" rel="noopener">KGA</a></div>
+<div class="footer" data-nanonomad-ignore><a href="https://github.com/kgacorp/onefilechat" target="_blank" rel="noopener">Github</a> | <a href="https://raw.githubusercontent.com/kgacorp/onefilechat/refs/heads/main/README.md" target="_blank" rel="noopener">Disclaimer</a> | A product of <a href="https://kgacorp.com/" target="_blank" rel="noopener">KGA</a></div>
 
 <div id="diag-panel" role="dialog" aria-label="Connection diagnostics">
   <div class="diag-head">
@@ -1019,20 +1037,37 @@ $('logout').addEventListener('click', (e) => {
   location.reload();
 });
 
-// ---------- Deterministic room companion (agent-pet) ----------
-const PET_POOL = ['totoro', 'clippy', 'homelander', 'guga', 'furina', 'patamon'];
-const PET_META = {
-  totoro:     { name: 'Totoro',     emoji: '🌿' },
-  clippy:     { name: 'Clippy',     emoji: '📎' },
-  homelander: { name: 'Homelander', emoji: '🦸' },
-  guga:       { name: 'Guga',       emoji: '🦊' },
-  furina:     { name: 'Furina',     emoji: '💧' },
-  patamon:    { name: 'Patamon',    emoji: '🐹' }
-};
-// Official agent-pet build (npm package). The docs' pages.dev /v0.8/ path
-// currently serves the docs HTML instead of JS, so pin the npm bundle on jsDelivr.
-const AGENT_PET_SRC = 'https://cdn.jsdelivr.net/npm/agent-pet@0.8.6/dist/agent-pet-widget.iife.js';
+// ---------- Deterministic room companion (NanoNomad) ----------
+// Engine: @nanonomad/core@1.1.0 UMD (window.NanoNomad) from jsDelivr — no build
+// step, no framework. Character packs from @nanonomad/characters@1.1.0 are
+// copied locally under ./nanonomad-characters/ so GitHub Pages serves them
+// same-origin. URLs resolve against document.baseURI to survive project-page
+// subpaths (https://user.github.io/repo/). Fallback chain:
+//   local pack -> pinned CDN pack -> static emoji companion (chat unaffected).
+const NANONOMAD_SRC = 'https://cdn.jsdelivr.net/npm/@nanonomad/core@1.1.0/dist/nanonomad.umd.js';
+const NANONOMAD_CDN_ASSETS = 'https://cdn.jsdelivr.net/npm/@nanonomad/characters@1.1.0/assets/';
+
+// 12 stable variants. fnv1a(nickname) picks species + palette + name, so the
+// same user always meets the same companion. `colors` feed the engine's
+// runtimeConfig.customColors, which sets --ndp-color-* variables on the pet
+// (keys follow each pack's colorPalette; `chest` is our cat CSS extension,
+// `blush` fills the dog's ear-inner which the official pack leaves undefined).
+const PET_VARIANTS = [
+  { character: 'default', name: 'Mochi',  emoji: '🐱', colors: { body: '#5B8C5A', head: '#6BA368', legs: '#4A7A49', blush: '#FFB7B2', detail: '#27382C', chest: '#DBE7C9' } },
+  { character: 'default', name: 'Luna',   emoji: '🐱', colors: { body: '#6E7BB8', head: '#7E8CC8', legs: '#565F96', blush: '#F2B8C6', detail: '#2A2D45', chest: '#E3E6F5' } },
+  { character: 'default', name: 'Nori',   emoji: '🐱', colors: { body: '#4E8D7C', head: '#5FA08D', legs: '#3C6E60', blush: '#FFC2B0', detail: '#22332E', chest: '#DCEDE4' } },
+  { character: 'default', name: 'Pixel',  emoji: '🐱', colors: { body: '#8A6FB8', head: '#9A7FC8', legs: '#6C5496', blush: '#F5B8D0', detail: '#322A45', chest: '#E9E2F5' } },
+  { character: 'default', name: 'Taro',   emoji: '🐱', colors: { body: '#B07A9E', head: '#C08AAE', legs: '#8E5E7E', blush: '#FFD1DC', detail: '#3A2A33', chest: '#F2E3EC' } },
+  { character: 'default', name: 'Clover', emoji: '🐱', colors: { body: '#7A9E5B', head: '#8AAE6B', legs: '#5E7E45', blush: '#FFB7B2', detail: '#2C3822', chest: '#E7F0D5' } },
+  { character: 'dog', name: 'Biscuit', emoji: '🐶', colors: { body: '#D4943A', belly: '#F0D090', ears: '#8B5E2B', detail: '#2D2D2D', tongue: '#FF6B8A', blush: '#FFB7B2' } },
+  { character: 'dog', name: 'Waffle',  emoji: '🐶', colors: { body: '#C98A4B', belly: '#F2D8A8', ears: '#7E5230', detail: '#2D2D2D', tongue: '#FF6B8A', blush: '#FFB7B2' } },
+  { character: 'dog', name: 'Sunny',   emoji: '🐶', colors: { body: '#E0A94E', belly: '#F7E3B0', ears: '#A5713A', detail: '#2D2D2D', tongue: '#FF6B8A', blush: '#FFB7B2' } },
+  { character: 'dog', name: 'Pepper',  emoji: '🐶', colors: { body: '#8C8C96', belly: '#D8D8E0', ears: '#5A5A66', detail: '#26262E', tongue: '#FF8FA3', blush: '#FFB7B2' } },
+  { character: 'dog', name: 'Mango',   emoji: '🐶', colors: { body: '#E29A4D', belly: '#F8DCA8', ears: '#B06A2E', detail: '#2D2D2D', tongue: '#FF6B8A', blush: '#FFB7B2' } },
+  { character: 'dog', name: 'Coco',    emoji: '🐶', colors: { body: '#9C6B45', belly: '#E8CBA8', ears: '#6E4526', detail: '#2A211C', tongue: '#FF6B8A', blush: '#FFB7B2' } }
+];
 let petStarted = false;
+let nanoPet = null;
 
 function fnv1a(str) {
   let h = 0x811c9dc5;
@@ -1054,37 +1089,6 @@ function petSeed() {
   }
   return 'room:' + (currentRoom || 'lobby') + ':' + localId;
 }
-function petSpriteUrl(id) {
-  return 'https://codex-pets.net/assets/pets/' + encodeURIComponent(id) + '/spritesheet.webp';
-}
-function loadAgentPetScript() {
-  return new Promise(resolve => {
-    if (window.AgentPet) { resolve(true); return; }
-    const existing = document.querySelector('script[data-agent-pet-loader]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(!!window.AgentPet), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = AGENT_PET_SRC;
-    s.async = true;
-    s.dataset.autoMount = 'false';
-    s.dataset.agentPetLoader = '';
-    const timer = setTimeout(() => resolve(!!window.AgentPet), 8000);
-    s.onload = () => { clearTimeout(timer); resolve(!!window.AgentPet); };
-    s.onerror = () => { clearTimeout(timer); resolve(false); };
-    document.head.appendChild(s);
-  });
-}
-function preloadImage(url) {
-  return new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => resolve(true);
-    img.onerror = () => resolve(false);
-    img.src = url;
-  });
-}
 function showFallbackPet(meta) {
   const c = $('pet-container');
   c.innerHTML = '';
@@ -1098,63 +1102,138 @@ function hideFallbackPet() {
   const fallback = $('pet-container').querySelector('.pet-fallback');
   if (fallback) fallback.hidden = true;
 }
-function mountAgentPet(petId, meta) {
-  const mobile = window.matchMedia('(max-width: 720px)').matches;
-  const pos = { right: mobile ? 10 : 16, bottom: mobile ? 104 : 112 };
-  const storageKey = 'onefilechat:pet:' + petId;
-  try {
-    // Seed the widget's persisted position so it always sits above the composer.
-    localStorage.setItem(storageKey + ':position', JSON.stringify(pos));
-    localStorage.setItem(storageKey + ':hidden', '0');
-  } catch (e) {}
-
-  window.AgentPet.mount({
-    target: $('pet-container'),
-    storageKey
-  });
-  // agent-pet 0.8.6 registers its config listener after mount(), so apply the
-  // pet config in a second step; otherwise the sprite never becomes active.
-  window.AgentPet.configure({
-    name: meta.name,
-    imageUrl: petSpriteUrl(petId),
-    useCodexAtlas: true,
-    storageKey
-  });
-  window.AgentPet.show();
-  window.AgentPet.play('greeting');
-
-  const host = $('pet-container').querySelector('[data-agent-pet-host]');
-  const root = host && host.shadowRoot && host.shadowRoot.querySelector('.ap-overlay');
-  if (root) {
-    root.style.right = pos.right + 'px';
-    root.style.bottom = pos.bottom + 'px';
+// Single entry point for chat-event reactions. Drives the live engine when
+// present, otherwise pulses the emoji fallback so degraded mode still reacts.
+function petReact(type, target) {
+  if (nanoPet) {
+    try { nanoPet.react(type, target ? { target } : {}); } catch (e) {}
   }
-  if (host && host.shadowRoot) {
-    const style = document.createElement('style');
-    style.textContent = '.ap-bubble { max-width: 128px; } @media (max-width: 720px) { .ap-sprite { transform: scale(.64); transform-origin: bottom right; } .ap-bubble { display: none !important; } }';
-    host.shadowRoot.appendChild(style);
+  const fb = $('pet-container').querySelector('.pet-fallback');
+  if (fb && !fb.hidden) {
+    fb.classList.remove('react');
+    void fb.offsetWidth; // force reflow so the CSS animation can restart
+    fb.classList.add('react');
+    setTimeout(() => fb.classList.remove('react'), 600);
   }
+}
+function loadNanoNomadScript() {
+  return new Promise(resolve => {
+    if (window.NanoNomad) { resolve(true); return; }
+    const existing = document.querySelector('script[data-nanonomad-loader]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(!!window.NanoNomad), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = NANONOMAD_SRC;
+    s.async = true;
+    s.dataset.nanonomadLoader = '';
+    const timer = setTimeout(() => resolve(!!window.NanoNomad), 8000);
+    s.onload = () => { clearTimeout(timer); resolve(!!window.NanoNomad); };
+    s.onerror = () => { clearTimeout(timer); resolve(false); };
+    document.head.appendChild(s);
+  });
+}
+function fetchOk(url, ms) {
+  return new Promise(resolve => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    fetch(url, { signal: ctl.signal })
+      .then(r => { clearTimeout(t); resolve(r.ok); })
+      .catch(() => { clearTimeout(t); resolve(false); });
+  });
+}
+function loadCharacterCss(href, ms) {
+  return new Promise(resolve => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    const t = setTimeout(() => resolve(false), ms);
+    link.onload = () => { clearTimeout(t); resolve(true); };
+    link.onerror = () => { clearTimeout(t); link.remove(); resolve(false); };
+    document.head.appendChild(link);
+  });
+}
+async function resolveAssetBase(character) {
+  // Local first (same-origin, GH Pages subpath safe), pinned CDN as fallback.
+  const local = new URL('nanonomad-characters/' + character + '/', document.baseURI).href;
+  // Opened straight from disk (file://) the browser blocks fetching sibling
+  // files as cross-origin, so probing the local pack there is a guaranteed
+  // miss plus a console error — go to the pinned CDN directly instead.
+  const localUsable = location.protocol !== 'file:';
+  if (localUsable && await fetchOk(local + 'character.json', 5000)) return local;
+  const cdn = NANONOMAD_CDN_ASSETS + character + '/';
+  if (await fetchOk(cdn + 'character.json', 6000)) return cdn;
+  return null;
 }
 async function initPet(seed) {
   if (petStarted) return;
   petStarted = true;
-  const petId = PET_POOL[fnv1a(seed) % PET_POOL.length];
-  const meta = PET_META[petId] || { name: petId, emoji: '🐾' };
+  const variant = PET_VARIANTS[fnv1a(seed) % PET_VARIANTS.length];
 
-  // Instant visual presence; upgraded to the animated pet when the CDN responds.
-  showFallbackPet(meta);
-  const [spriteOk, scriptOk] = await Promise.all([
-    preloadImage(petSpriteUrl(petId)),
-    loadAgentPetScript()
+  // Instant visual presence; upgraded to the animated pet when assets respond.
+  showFallbackPet(variant);
+
+  const [base, scriptOk] = await Promise.all([
+    resolveAssetBase(variant.character),
+    loadNanoNomadScript()
   ]);
-  if (!spriteOk || !scriptOk || !window.AgentPet) return;
+  if (!base || !scriptOk || !window.NanoNomad) return; // keep emoji fallback
 
-  hideFallbackPet();
+  // URL-based packs need their character CSS loaded explicitly. The SVG poses
+  // carry no inline fills, so a missing stylesheet would render a black blob —
+  // treat CSS failure as fatal and keep the emoji fallback instead.
+  const cssFile = variant.character + '.css';
+  let cssOk = await loadCharacterCss(base + cssFile, 6000);
+  if (!cssOk) cssOk = await loadCharacterCss(NANONOMAD_CDN_ASSETS + variant.character + '/' + cssFile, 6000);
+  if (!cssOk) return;
+  // The official cat pack hardcodes the chest/muzzle fill (#dbe7c9), so a
+  // per-user palette would leave a green belly on a purple cat. Re-expose it as
+  // a variable. This must land AFTER the character stylesheet in document
+  // order, otherwise the pack's own rule wins at equal specificity.
+  if (!document.querySelector('style[data-nanonomad-override]')) {
+    const override = document.createElement('style');
+    override.dataset.nanonomadOverride = '';
+    override.textContent = '.ndp-pet[data-character="default"] .ndp-chest,' +
+      '.ndp-pet[data-character="default"] .ndp-muzzle{fill:var(--ndp-color-chest,#dbe7c9)}';
+    document.head.appendChild(override);
+  }
+
   try {
-    mountAgentPet(petId, meta);
+    const { NanoNomad, createBrowserHost } = window.NanoNomad;
+    const mobile = window.matchMedia('(max-width: 720px)').matches;
+    nanoPet = new NanoNomad({
+      host: createBrowserHost(window),
+      runtimeConfig: {
+        character: variant.character,
+        characterBaseUrl: base,
+        characterConfigUrl: base + 'character.json',
+        customColors: variant.colors,
+        size: mobile ? 40 : 46,
+        interactive: true,          // click/keyboard to pet, drag to move
+        draggable: true,
+        observeForms: false,        // chat has no <form>; keep reactions chat-driven
+        observeErrors: false,       // unrelated JS errors must not animate the pet
+        respectReducedMotion: true,
+        persistenceEnabled: true    // engine remembers position across visits
+      }
+    });
+    await nanoPet.start();
+    // start() resolves even if every pose failed (engine shows a 🐾 placeholder);
+    // only retire the fallback when a real SVG pose actually mounted.
+    if (!document.querySelector('#ndp-pet-container .ndp-pose svg')) {
+      throw new Error('NanoNomad: no SVG pose rendered');
+    }
+    const petEl = document.getElementById('ndp-pet');
+    if (petEl) petEl.title = variant.name + ' · your room companion';
+    hideFallbackPet();
+    nanoPet.react('success'); // greeting wiggle
   } catch (err) {
-    console.warn('agent-pet mount failed; keeping emoji fallback.', err);
-    showFallbackPet(meta);
+    console.warn('NanoNomad start failed; keeping emoji fallback.', err);
+    try { if (nanoPet) nanoPet.destroy(); } catch (e) {}
+    nanoPet = null;
+    showFallbackPet(variant);
   }
 }
 
@@ -1285,6 +1364,7 @@ function sendText() {
   const ts = Date.now();
   sendMsg({ n: myName, t, ts });
   addMsg(myName, t, ts);
+  petReact('success', $('send'));
   msgEl.value = '';
   msgEl.style.height = 'auto';
 }
@@ -1344,6 +1424,7 @@ function join() {
   room.onUserJoin(({ userId }) => {
     updateStatus();
     diagUpdate();
+    petReact('pet');
     const h = getHistory();
     if (h.length) sync.send(h, userId);
   });
@@ -1352,6 +1433,7 @@ function join() {
   chat.onMessage((d) => {
     addMsg(d.n, d.t, d.ts || Date.now());
     ping();
+    petReact('pet', $('messages').lastElementChild);
   });
   sync.onMessage(mergeHistory);
   files.onReceive(({ metadata, userId }) => {
@@ -1364,6 +1446,7 @@ function join() {
     const blob = new Blob([bytes], { type: metadata.type });
     completeFileProgress(metadata.id, sender, metadata.name, metadata.type, blob, metadata.ts || Date.now());
     ping();
+    petReact('success', $('messages').lastElementChild);
   });
 }
 

@@ -1,0 +1,22 @@
+[
+    {
+        "id": "default",
+        "name": "Cat",
+        "tier": "free",
+        "unlocked": true,
+        "assetPath": "default/default-front.svg",
+        "configPath": "default/character.json",
+        "capabilities": ["idle", "walk", "jump", "sit", "fall"],
+        "description": "A friendly green critter that roams your site."
+    },
+    {
+        "id": "dog",
+        "name": "Doggo",
+        "tier": "free",
+        "unlocked": true,
+        "assetPath": "dog/dog-front.svg",
+        "configPath": "dog/character.json",
+        "capabilities": ["idle", "walk", "run", "jump", "sit", "sleep", "pee", "fall"],
+        "description": "A goofy golden dog that runs, naps, and marks its territory."
+    }
+]

@@ -1,0 +1,110 @@
+{
+  "id": "default",
+  "name": "Cat",
+  "version": "3.2.0",
+  "size": 48,
+  "capabilities": [
+    "idle",
+    "walk",
+    "jump",
+    "sit",
+    "fall"
+  ],
+  "colorPalette": {
+    "body": {
+      "label": "Body",
+      "default": "#5B8C5A"
+    },
+    "head": {
+      "label": "Head",
+      "default": "#6BA368"
+    },
+    "legs": {
+      "label": "Legs",
+      "default": "#4A7A49"
+    },
+    "blush": {
+      "label": "Blush",
+      "default": "#FFB7B2"
+    },
+    "eyes": {
+      "label": "Eyes",
+      "default": "#FFFFFF"
+    },
+    "detail": {
+      "label": "Details",
+      "default": "#2D2D2D"
+    }
+  },
+  "limits": {
+    "gravity": 900,
+    "walkSpeed": 70,
+    "walkAccel": 400,
+    "jumpForce": 320,
+    "friction": 8
+  },
+  "states": {
+    "idle": {
+      "minDuration": 3500,
+      "maxDuration": 7500
+    },
+    "walk": {
+      "minDuration": 1500,
+      "maxDuration": 5000
+    },
+    "jump": {},
+    "sit": {
+      "minDuration": 4000,
+      "maxDuration": 9000
+    },
+    "fall": {}
+  },
+  "transitions": {
+    "idle": {
+      "walk": 35,
+      "jump": 5,
+      "sit": 20,
+      "idle": 40
+    },
+    "walk": {
+      "idle": 50,
+      "jump": 10,
+      "sit": 15,
+      "walk": 25
+    },
+    "sit": {
+      "idle": 60,
+      "walk": 30,
+      "jump": 10
+    },
+    "jump": {
+      "idle": 100
+    },
+    "fall": {
+      "idle": 100
+    }
+  },
+  "poses": {
+    "front": "default-front.svg",
+    "side": "default-side.svg",
+    "sit": "default-sit.svg",
+    "fall": "default-fall.svg",
+    "crouch": "default-crouch.svg",
+    "land": "default-land.svg"
+  },
+  "statePoses": {
+    "idle": "front",
+    "walk": "side",
+    "sit": "sit",
+    "fall": "fall",
+    "jump": "fall",
+    "success": "front",
+    "pet": "front",
+    "loading": "sit",
+    "error": "front",
+    "drag": "fall",
+    "crouch": "crouch",
+    "land": "land"
+  },
+  "rig": "cat"
+}

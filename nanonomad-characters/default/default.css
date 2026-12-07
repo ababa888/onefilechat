@@ -1,0 +1,29 @@
+/* Cat rig v1: named SVG parts, driven by physical distance and CatMotion. */
+.ndp-pet[data-character="default"] {
+  --ndp-color-body: #5B8C5A; --ndp-color-head: #6BA368; --ndp-color-legs: #4A7A49;
+  --ndp-color-blush: #FFB7B2; --ndp-color-eyes: #FFFFFF; --ndp-color-detail: #27382C;
+}
+.ndp-pet[data-character="default"] svg { overflow: visible; }
+.ndp-pet[data-character="default"] .ndp-body-fill { fill: var(--ndp-color-body); }
+.ndp-pet[data-character="default"] .ndp-head-fill { fill: var(--ndp-color-head); }
+.ndp-pet[data-character="default"] .ndp-chest,
+.ndp-pet[data-character="default"] .ndp-muzzle { fill: #dbe7c9; }
+.ndp-pet[data-character="default"] .ndp-ear-inner { fill: var(--ndp-color-blush); }
+.ndp-pet[data-character="default"] .ndp-leg-stroke { fill: none; stroke: var(--ndp-color-legs); stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; }
+.ndp-pet[data-character="default"] .ndp-paw { fill: var(--ndp-color-legs); }
+.ndp-pet[data-character="default"] .ndp-leg-far { opacity: .72; }
+.ndp-pet[data-character="default"] .ndp-tail { fill: none; stroke: var(--ndp-color-body); stroke-width: 3.4; stroke-linecap: round; }
+.ndp-pet[data-character="default"] .ndp-tail-tip { stroke: var(--ndp-color-legs); stroke-width: 3.5; }
+.ndp-pet[data-character="default"] .ndp-eye-white { fill: var(--ndp-color-eyes); }
+.ndp-pet[data-character="default"] .ndp-pupil,
+.ndp-pet[data-character="default"] .ndp-nose { fill: var(--ndp-color-detail); }
+.ndp-pet[data-character="default"] .ndp-eye-line { fill: none; stroke: var(--ndp-color-detail); stroke-width: .65; stroke-linecap: round; }
+.ndp-pet[data-character="default"] .ndp-mouth,
+.ndp-pet[data-character="default"] .ndp-whiskers { fill: none; stroke: var(--ndp-color-detail); stroke-width: .65; stroke-linecap: round; }
+.ndp-pet[data-character="default"] .ndp-whiskers { opacity: .7; stroke-width: .5; }
+.ndp-pet[data-character="default"] .ndp-stripe { fill: none; stroke: var(--ndp-color-legs); opacity: .65; stroke-width: 1.4; stroke-linecap: round; }
+.ndp-pet[data-character="default"] .ndp-shadow { fill: #182c24; opacity: .13; }
+.ndp-pet[data-character="default"] .ndp-brows { fill: none; stroke: var(--ndp-color-detail); stroke-width: .75; stroke-linecap: round; opacity: 0; }
+/* The rig owns body transforms. Keep inherited reaction badges, with no competing wrapper animation. */
+.ndp-pet[data-character="default"][data-rig="cat"] .ndp-visual { animation: none; transform: none; }
+.ndp-pet[data-character="default"][data-rig="cat"] .ndp-visual::after { right: -7px; top: -14px; font-size: 12px; min-width: 18px; line-height: 18px; }

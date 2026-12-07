@@ -1,0 +1,33 @@
+/* Doggo rig v1: named SVG parts, driven by physical distance and CatMotion. */
+.ndp-pet[data-character="dog"] {
+  --ndp-color-body: #D4943A; --ndp-color-belly: #F0D090;
+  --ndp-color-ears: #8B5E2B; --ndp-color-detail: #2D2D2D;
+  --ndp-color-eyes: #FFFFFF; --ndp-color-tongue: #FF6B8A;
+}
+.ndp-pet[data-character="dog"] svg { overflow: visible; }
+.ndp-pet[data-character="dog"] .ndp-body-fill { fill: var(--ndp-color-body); }
+.ndp-pet[data-character="dog"] .ndp-head-fill { fill: var(--ndp-color-body); }
+.ndp-pet[data-character="dog"] .ndp-chest,
+.ndp-pet[data-character="dog"] .ndp-muzzle { fill: var(--ndp-color-belly); }
+.ndp-pet[data-character="dog"] .ndp-ear-inner { fill: var(--ndp-color-blush); }
+.ndp-pet[data-character="dog"] .ndp-leg-stroke { fill: none; stroke: var(--ndp-color-body); stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; }
+.ndp-pet[data-character="dog"] .ndp-paw { fill: var(--ndp-color-body); }
+.ndp-pet[data-character="dog"] .ndp-leg-far { opacity: .72; }
+.ndp-pet[data-character="dog"] .ndp-tail { fill: none; stroke: var(--ndp-color-body); stroke-width: 3.4; stroke-linecap: round; }
+.ndp-pet[data-character="dog"] .ndp-tail-tip { stroke: var(--ndp-color-body); stroke-width: 3.5; }
+.ndp-pet[data-character="dog"] .ndp-eye-white { fill: var(--ndp-color-eyes); }
+.ndp-pet[data-character="dog"] .ndp-pupil,
+.ndp-pet[data-character="dog"] .ndp-nose { fill: var(--ndp-color-detail); }
+.ndp-pet[data-character="dog"] .ndp-eye-line { fill: none; stroke: var(--ndp-color-detail); stroke-width: .65; stroke-linecap: round; }
+.ndp-pet[data-character="dog"] .ndp-mouth,
+.ndp-pet[data-character="dog"] .ndp-whiskers { fill: none; stroke: var(--ndp-color-detail); stroke-width: .65; stroke-linecap: round; }
+.ndp-pet[data-character="dog"] .ndp-whiskers { opacity: .7; stroke-width: .5; }
+.ndp-pet[data-character="dog"] .ndp-stripe { fill: none; stroke: var(--ndp-color-body); opacity: .65; stroke-width: 1.4; stroke-linecap: round; }
+.ndp-pet[data-character="dog"] .ndp-shadow { fill: #182c24; opacity: .13; }
+.ndp-pet[data-character="dog"] .ndp-brows { fill: none; stroke: var(--ndp-color-detail); stroke-width: .75; stroke-linecap: round; opacity: 0; }
+/* The rig owns body transforms. Keep inherited reaction badges, with no competing wrapper animation. */
+.ndp-pet[data-character="dog"][data-rig="dog"] .ndp-visual { animation: none; transform: none; }
+.ndp-pet[data-character="dog"][data-rig="dog"] .ndp-visual::after { right: -7px; top: -14px; font-size: 12px; min-width: 18px; line-height: 18px; }
+
+.ndp-pet[data-character="dog"] .ndp-ear { fill: var(--ndp-color-ears); }
+.ndp-pet[data-character="dog"] .ndp-tongue { fill: var(--ndp-color-tongue); }
