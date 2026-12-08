@@ -1069,8 +1069,165 @@ const PET_VARIANTS = [
   { character: 'dog', name: 'Mango',   emoji: '🐶', colors: { body: '#E29A4D', belly: '#F8DCA8', ears: '#B06A2E', detail: '#2D2D2D', tongue: '#FF6B8A', blush: '#FFB7B2' } },
   { character: 'dog', name: 'Coco',    emoji: '🐶', colors: { body: '#9C6B45', belly: '#E8CBA8', ears: '#6E4526', detail: '#2A211C', tongue: '#FF6B8A', blush: '#FFB7B2' } }
 ];
+// ---------- Pet Mood FSM ----------
+// 外层情绪状态机，驱动内层 NanoNomad 引擎。每到一个情绪：
+//   1. 调 nanoPet.play(engineState) 覆盖引擎默认游荡
+//   2. 调 nanoPet.react(type) 触发对应反应
+//   3. 临时调整 behaviorFrequency 控制游荡节奏
+//   4. 情绪到期自动衰减回 CALM / SLEEPY
+// 这样宠物就会根据聊天上下文持续呈现不同状态，而不是只在聊天事件时
+// 短暂跳一下然后继续无意义地游荡。
+const PetMood = {
+  CALM:    { engineState: 'idle',  reactType: null,  frequency: 30, duration: 15000, label: 'calm' },
+  HAPPY:   { engineState: 'jump',  reactType: 'success', frequency: 50, duration: 6000,  label: 'happy',   repeat: 2 },
+  EXCITED: { engineState: 'run',   reactType: 'pet',     frequency: 100, duration: 8000,  label: 'excited', repeat: 3 },
+  CURIOUS: { engineState: 'walk',  reactType: null,      frequency: 60, duration: 5000,  label: 'curious' },
+  SLEEPY:  { engineState: 'sleep', reactType: null,      frequency: 0,  duration: 0,     label: 'sleepy' },
+  LONELY:  { engineState: 'sit',   reactType: null,      frequency: 20, duration: 0,     label: 'lonely' },
+  ALERT:   { engineState: 'idle',  reactType: 'pet',     frequency: 40, duration: 4000,  label: 'alert',   repeat: 1 }
+};
+
+class PetMoodFSM {
+  constructor() {
+    this.current = 'CALM';
+    this.timer = null;           // 情绪到期定时器
+    this.silenceTimer = null;    // 静默超时（触发 SLEEPY）
+    this.lastEventAt = Date.now();
+    this.burstCount = 0;         // 连续消息计数（触发 EXCITED）
+    this.peerCount = 1;          // 房间人数快照（1 = 只有我）
+    this.onMoodChange = null;    // 调试用回调
+    this.nano = null;
+  }
+  attach(nanoPet) { this.nano = nanoPet; this.enter('CALM'); this.startSilenceWatch(); }
+  detach() { this.stopSilenceWatch(); this.clearTimer(); this.nano = null; }
+
+  // 强制进入某个情绪。若已在该情绪则仅重置到期时间。
+  enter(mood) {
+    if (!PetMood[mood]) return;
+    if (this.current === mood && mood !== 'EXCITED') {
+      this.refreshTimer(mood); return;
+    }
+    this.current = mood;
+    const def = PetMood[mood];
+    // 驱动引擎
+    if (this.nano) {
+      try {
+        // 尝试强制切换到该情绪的默认动作
+        if (def.engineState) this.nano.play(def.engineState);
+        // 触发反应（若有），可重复 N 次制造"情绪爆发"
+        if (def.reactType) {
+          const repeats = def.repeat || 1;
+          for (let i = 0; i < repeats; i++) {
+            setTimeout(() => { try { this.nano.react(def.reactType); } catch (e) {} }, i * 260);
+          }
+        }
+        // 调整游荡频率（若 engine 接受 runtimeConfig 更新则生效，否则忽略）
+        try {
+          if (this.nano.setBehaviorFrequency) this.nano.setBehaviorFrequency(def.frequency);
+        } catch (e) {}
+      } catch (e) { /* engine 可能还没 start() */ }
+    }
+    if (this.onMoodChange) this.onMoodChange(mood);
+    this.refreshTimer(mood);
+  }
+
+  refreshTimer(mood) {
+    this.clearTimer();
+    const def = PetMood[mood];
+    if (!def.duration) return; // CALM / SLEEPY / LONELY 不会自己到期
+    this.timer = setTimeout(() => this.autoDecay(mood), def.duration);
+  }
+  clearTimer() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } }
+
+  // 情绪到期后的自然衰减
+  autoDecay(fromMood) {
+    if (this.current !== fromMood) return; // 已被新事件覆盖，忽略
+    // SLEEPY 和 LONELY 都是"终态"，靠外部事件或静默定时器唤醒
+    const map = { HAPPY: 'CALM', EXCITED: 'CALM', CURIOUS: 'CALM', ALERT: 'CALM' };
+    this.enter(map[fromMood] || 'CALM');
+  }
+
+  startSilenceWatch() {
+    this.stopSilenceWatch();
+    // 每 5 秒检查一次：若 30 秒以上无任何事件 → 进 SLEEPY
+    this.silenceTimer = setInterval(() => {
+      const silent = Date.now() - this.lastEventAt;
+      if (silent > 30000 && this.current !== 'SLEEPY') this.enter('SLEEPY');
+      // 夜间 23:00-6:00 加速犯困（15 秒就睡）
+      const h = new Date().getHours();
+      if ((h >= 23 || h < 6) && silent > 15000 && this.current !== 'SLEEPY') this.enter('SLEEPY');
+      // 如果房间只剩一个人 + 静默 → LONELY
+      if (this.peerCount <= 1 && silent > 15000 && this.current !== 'SLEEPY' && this.current !== 'LONELY') {
+        this.enter('LONELY');
+      }
+    }, 5000);
+  }
+  stopSilenceWatch() {
+    if (this.silenceTimer) { clearInterval(this.silenceTimer); this.silenceTimer = null; }
+  }
+
+  // 事件入口 —— 所有聊天事件统一走这里
+  //   type: 'user_send' | 'peer_message' | 'peer_join' | 'peer_leave'
+  //         | 'file_sent' | 'file_received' | 'network_ok' | 'network_bad'
+  //         | 'click_pet' | 'tick'
+  onEvent(type, payload) {
+    this.lastEventAt = Date.now();
+    // 任何新事件都能把宠物从 SLEEPY / LONELY 拉起来
+    const wasSleepy = this.current === 'SLEEPY' || this.current === 'LONELY';
+
+    switch (type) {
+      case 'user_send':
+      case 'file_sent':
+        this.burstCount = 0;
+        this.enter('HAPPY');
+        break;
+      case 'peer_message':
+        this.burstCount++;
+        if (this.burstCount >= 3) this.enter('EXCITED');
+        else this.enter(wasSleepy ? 'CURIOUS' : 'CURIOUS');
+        // 恢复游荡节奏
+        break;
+      case 'peer_join':
+        this.peerCount = (payload && payload.count) || (this.peerCount + 1);
+        this.burstCount = 0;
+        this.enter('ALERT');
+        setTimeout(() => this.enter('CURIOUS'), 2500);
+        break;
+      case 'peer_leave':
+        this.peerCount = Math.max(1, (payload && payload.count) || (this.peerCount - 1));
+        if (this.peerCount <= 1) {
+          this.burstCount = 0;
+          this.enter('LONELY');
+        } else {
+          this.enter('CALM');
+        }
+        break;
+      case 'file_received':
+        this.enter('HAPPY');
+        break;
+      case 'network_ok':
+        if (this.current === 'ALERT') this.enter('CALM');
+        break;
+      case 'network_bad':
+        this.enter('ALERT');
+        break;
+      case 'click_pet':
+        // 用户主动摸宠物 → 短暂 happy
+        this.burstCount = 0;
+        this.enter('HAPPY');
+        break;
+      case 'tick':
+        // 空闲心跳，不转换，仅用于维持 lastEventAt
+        break;
+      default:
+        this.enter('CALM');
+    }
+  }
+}
+
 let petStarted = false;
 let nanoPet = null;
+const petMood = new PetMoodFSM();
 
 function fnv1a(str) {
   let h = 0x811c9dc5;
@@ -1105,20 +1262,21 @@ function hideFallbackPet() {
   const fallback = $('pet-container').querySelector('.pet-fallback');
   if (fallback) fallback.hidden = true;
 }
-// Single entry point for chat-event reactions. Drives the live engine when
-// present, otherwise pulses the emoji fallback so degraded mode still reacts.
-function petReact(type, target) {
-  if (nanoPet) {
-    try { nanoPet.react(type, target ? { target } : {}); } catch (e) {}
-  }
+// Event bridge: 把聊天事件交给 PetMoodFSM 做情绪判断，同时给 emoji
+// fallback 一个降级反应。engine 侧的 play/react 由 FSM 自己发。
+function petEvent(type, payload) {
+  petMood.onEvent(type, payload);
+  // 降级反应：emoji fallback 永远 pulse 一下，保证 engine 挂了也有反馈
   const fb = $('pet-container').querySelector('.pet-fallback');
   if (fb && !fb.hidden) {
     fb.classList.remove('react');
-    void fb.offsetWidth; // force reflow so the CSS animation can restart
+    void fb.offsetWidth;
     fb.classList.add('react');
     setTimeout(() => fb.classList.remove('react'), 600);
   }
 }
+// 保留 petReact 别名给旧调用点（下面会逐点迁移成 petEvent）
+const petReact = (type, target) => petEvent(type, target ? { target } : null);
 // Loads one classic script tag and reports whether window.NanoNomad came up.
 // A failed tag is removed so the next (mirror) attempt starts clean.
 function loadScriptOnce(src, ms) {
@@ -1225,6 +1383,10 @@ async function initPet(seed) {
         observeErrors: false,       // unrelated JS errors must not animate the pet
         respectReducedMotion: true,
         persistenceEnabled: true    // engine remembers position across visits
+      },
+      // 用户点击宠物时引擎会内部触发 react('pet')，回调里喂给 FSM
+      onReaction: ({ type, source }) => {
+        if (source === 'interaction' || source === 'user') petMood.onEvent('click_pet');
       }
     });
     await nanoPet.start();
@@ -1236,7 +1398,10 @@ async function initPet(seed) {
     const petEl = document.getElementById('ndp-pet');
     if (petEl) petEl.title = variant.name + ' · your room companion';
     hideFallbackPet();
-    nanoPet.react('success'); // greeting wiggle
+    // 启动情绪状态机，初始 CALM
+    petMood.attach(nanoPet);
+    // 注册一个 NanoNomad 点击事件兜底（engine 的 onReaction 不一定覆盖所有路径）
+    petEl && petEl.addEventListener('pointerdown', () => petMood.onEvent('click_pet'), { once: false, passive: true });
   } catch (err) {
     console.warn('NanoNomad start failed; keeping emoji fallback.', err);
     try { if (nanoPet) nanoPet.destroy(); } catch (e) {}
@@ -1372,7 +1537,7 @@ function sendText() {
   const ts = Date.now();
   sendMsg({ n: myName, t, ts });
   addMsg(myName, t, ts);
-  petReact('success', $('send'));
+  petEvent('user_send');
   msgEl.value = '';
   msgEl.style.height = 'auto';
 }
@@ -1383,6 +1548,7 @@ async function sendFile(file, fileName) {
   const id = Date.now() + '-' + Math.random().toString(36).slice(2);
   const ts = Date.now();
   addFileMsg(myName, fileName, file.type, file, ts);
+  petEvent('file_sent');
   await files.send(file, { metadata: { id, name: fileName, type: file.type, sender: myName, ts } });
 }
 
@@ -1432,16 +1598,20 @@ function join() {
   room.onUserJoin(({ userId }) => {
     updateStatus();
     diagUpdate();
-    petReact('pet');
+    petEvent('peer_join', { count: Object.keys(profile.getAll()).length + 1 });
     const h = getHistory();
     if (h.length) sync.send(h, userId);
   });
-  room.onUserLeave(() => { updateStatus(); diagUpdate(); });
+  room.onUserLeave(() => {
+    updateStatus();
+    diagUpdate();
+    petEvent('peer_leave', { count: Object.keys(profile.getAll()).length });
+  });
   profile.onChange(() => { updateStatus(); diagUpdate(); });
   chat.onMessage((d) => {
     addMsg(d.n, d.t, d.ts || Date.now());
     ping();
-    petReact('pet', $('messages').lastElementChild);
+    petEvent('peer_message');
   });
   sync.onMessage(mergeHistory);
   files.onReceive(({ metadata, userId }) => {
@@ -1454,7 +1624,7 @@ function join() {
     const blob = new Blob([bytes], { type: metadata.type });
     completeFileProgress(metadata.id, sender, metadata.name, metadata.type, blob, metadata.ts || Date.now());
     ping();
-    petReact('success', $('messages').lastElementChild);
+    petEvent('file_received');
   });
 }
 
