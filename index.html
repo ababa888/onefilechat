@@ -577,6 +577,121 @@
     70% { transform: translateY(0) scale(.94, 1.06); }
     100% { transform: translateY(0) scale(1); }
   }
+
+  /* ---------- Pet social: guest pets ----------
+     Each guest's engine instance mounts under its own .guest-pet wrapper inside
+     #guest-pets-stage (zero-size, so it never affects layout). #guest-pets is the
+     bottom-left strip of emoji chips for guests without an engine instance
+     (engine unavailable, or over the 4-instance cap). */
+  #guest-pets-stage {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  #guest-pets {
+    position: fixed;
+    left: 12px;
+    bottom: 6px;
+    z-index: 50;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  #guest-pets[hidden] { display: none; }
+  .guest-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    animation: guest-in .45s cubic-bezier(.2, .7, .3, 1.2);
+  }
+  .guest-chip-emoji {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--tag, var(--border));
+    background: var(--panel-strong);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 24px;
+    line-height: 1;
+    animation: pet-float 3.4s ease-in-out infinite;
+  }
+  .guest-chip.react .guest-chip-emoji { animation: pet-bounce .55s cubic-bezier(.2, .7, .3, 1.4); }
+  .guest-chip-name {
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--tag, var(--border));
+    background: var(--panel-strong);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 9px;
+    font-weight: 650;
+    color: var(--text-soft);
+  }
+  /* Guests past the chip cap stay in the DOM (so they can be promoted to engine
+     instances) but are folded into the trailing "+N" bubble. */
+  .guest-chip[hidden] { display: none; }
+  .guest-chip-more {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px dashed var(--border);
+    background: var(--panel-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  @keyframes guest-in {
+    from { opacity: 0; transform: translateY(14px) scale(.9); }
+    to { opacity: 1; transform: none; }
+  }
+  .guest-chip.pet-leave { animation: pet-chip-leave .5s ease forwards; }
+  @keyframes pet-chip-leave {
+    to { opacity: 0; transform: translateY(18px) scale(.85); }
+  }
+  /* Engine wrappers and name tags are positioned by an inline transform, which an
+     animating transform would override (the pet would jump to the origin) — fade only. */
+  .guest-pet.pet-leave, .pet-tag.pet-leave { animation: pet-fade .5s ease forwards; }
+  @keyframes pet-fade {
+    to { opacity: 0; }
+  }
+  /* Name tag: PetSocial's rAF loop writes the transform every frame to keep it above the pet. */
+  .pet-tag {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 999999;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    color: var(--text-soft);
+    pointer-events: none;
+    white-space: nowrap;
+    will-change: transform;
+  }
+  .pet-tag-name { color: var(--tag, var(--text-soft)); }
+  .pet-tag-owner { font-weight: 500; opacity: .75; }
   @media (max-width: 720px) {
     body { padding-bottom: 46px; }
     #chat {
@@ -603,6 +718,15 @@
   @media (max-width: 420px) {
     #room-label { font-size: 14px; }
     .tagline { font-size: 12px; }
+  }
+  /* Pet social: compact sizes on mobile */
+  @media (max-width: 720px) {
+    #guest-pets { left: 8px; bottom: 3px; gap: 5px; }
+    .guest-chip-emoji, .guest-chip-more { width: 36px; height: 36px; }
+    .guest-chip-emoji { font-size: 19px; }
+    .guest-chip-more { font-size: 11px; }
+    .guest-chip-name { font-size: 8px; }
+    .pet-tag { font-size: 9px; padding: 1px 6px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -817,6 +941,8 @@
 </div>
 
 <div id="pet-container" aria-live="polite"></div>
+<div id="guest-pets" hidden></div>
+<div id="guest-pets-stage" aria-hidden="true"></div>
 
 <div class="footer" data-nanonomad-ignore><a href="https://github.com/kgacorp/onefilechat" target="_blank" rel="noopener">Github</a> | <a href="https://raw.githubusercontent.com/kgacorp/onefilechat/refs/heads/main/README.md" target="_blank" rel="noopener">Disclaimer</a> | A product of <a href="https://kgacorp.com/" target="_blank" rel="noopener">KGA</a></div>
 
@@ -1227,7 +1353,15 @@ class PetMoodFSM {
 
 let petStarted = false;
 let nanoPet = null;
+let myVariantIndex = -1;   // 自己的宠物变体序号（PetSocial 广播用）
 const petMood = new PetMoodFSM();
+
+// fnv1a(seed) → 稳定变体。返回 { variant, index }，index 随消息广播，
+// 让对端无需重复 fnv1a 也能渲染同一只宠物。
+function pickVariant(seed) {
+  const index = fnv1a(seed) % PET_VARIANTS.length;
+  return { variant: PET_VARIANTS[index], index };
+}
 
 function fnv1a(str) {
   let h = 0x811c9dc5;
@@ -1336,7 +1470,8 @@ async function resolveAssetBase(character) {
 async function initPet(seed) {
   if (petStarted) return;
   petStarted = true;
-  const variant = PET_VARIANTS[fnv1a(seed) % PET_VARIANTS.length];
+  const { variant, index } = pickVariant(seed);
+  myVariantIndex = index;
 
   // Instant visual presence; upgraded to the animated pet when assets respond.
   showFallbackPet(variant);
@@ -1400,14 +1535,637 @@ async function initPet(seed) {
     hideFallbackPet();
     // 启动情绪状态机，初始 CALM
     petMood.attach(nanoPet);
+    // 情绪变化 → PetSocial 广播给房间（情绪镜像）
+    petMood.onMoodChange = () => petSocialBroadcastMood();
     // 注册一个 NanoNomad 点击事件兜底（engine 的 onReaction 不一定覆盖所有路径）
     petEl && petEl.addEventListener('pointerdown', () => petMood.onEvent('click_pet'), { once: false, passive: true });
+    // 引擎就绪：把等待期的访客 emoji 圆片升级成真的宠物实例
+    petSocialOnEngineReady();
   } catch (err) {
     console.warn('NanoNomad start failed; keeping emoji fallback.', err);
     try { if (nanoPet) nanoPet.destroy(); } catch (e) {}
     nanoPet = null;
     showFallbackPet(variant);
   }
+}
+
+// ---------- Pet Social（房间多宠物层）----------
+// 架构：事件编排 + 本地模拟。每个客户端在本地跑所有宠物的完整物理副本，
+// 只广播"意图"（hello/mood/greet/chase，一百多字节的小 JSON），从不广播坐标。
+// 各方收到意图后独立演出同一剧本：带宽极低、容忍延迟，也规避了双方
+// 视口尺寸不一致导致的坐标映射问题。
+//
+// 身份按 peerId（一个连接 = 一只宠物），不用 userId：Trystero 0.27 把用户身份
+// 存在 IndexedDB，同一浏览器的多个 tab 共享同一个 userId，而 onUserJoin /
+// makeUserState 这类用户级 API 对这种 peer 不触发。每条消息都自带身份
+// （变体 / 主人昵称 / 情绪），所以即使加入事件漏了，任何一条消息到达都能补建访客。
+//
+// 访客宠物是独立的 NanoNomad 实例，各挂在 #guest-pets-stage 下自己的包装元素里，
+// persistenceEnabled:false 避开与主人宠物共享的 ndp_state 位置存档。
+// 引擎不可用时整层降级为 #guest-pets 里的 emoji 圆片，协议照常收发。
+const PET_SOCIAL_MAX_GUESTS = 4;    // 同时运行的访客引擎实例上限，其余保持圆片
+const PET_SOCIAL_MAX_CHIPS = 6;     // 圆片条最多显示的访客数，其余折叠成「+N」
+const PET_SOCIAL_TICK_MS = 10000;   // 对账 + 追逐调度的节拍
+const PET_SOCIAL_CHASE_COOLDOWN = 20000;
+const PET_SOCIAL_MSG_GAP = 4000;    // 同一 peer 两次社交播报的最小间隔（防刷屏）
+const petSocial = {
+  pets: null,          // makeAction('pet') 传输句柄
+  room: null,
+  selfPeerId: null,    // 自己的 peerId（room.getSelf() 异步取到），只用于"谁先动"的判定
+  enabled: false,
+  engineReady: false,  // 主人宠物引擎成功挂载后才升级访客实例
+  own: null,           // 主人宠物的 record（与访客同构，编舞函数通用）
+  guests: new Map(),   // peerId -> guest record
+  pending: 0,          // 正在启动的访客引擎数（名额预占，避免并发时超过上限）
+  assetBases: {},      // character -> Promise<baseURL>
+  cssPromises: {},     // character -> Promise<bool>
+  lastChaseAt: 0,
+  busyUntil: 0,        // 主人宠物编舞占用窗口（被追/在迎时不抢戏）
+  tickTimer: null,
+  tagLoop: 0
+};
+
+function myPetName() {
+  return (PET_VARIANTS[myVariantIndex] || PET_VARIANTS[0]).name;
+}
+function isPetMood(mood) {
+  return typeof mood === 'string' && Object.prototype.hasOwnProperty.call(PetMood, mood);
+}
+// 「Ada 的 Mochi」：12 个变体下多人重名很常见，带上主人才分得清
+function petLabel(owner, pet) {
+  return owner + ' 的 ' + pet;
+}
+
+// ---------- 传输层 ----------
+// 所有消息的公共身份字段：对端据此在本地补建访客，不依赖任何加入事件。
+// 情绪只传名字——对端的情绪表与本机相同，动作和反应在本地查表复现。
+function petSocialBase(kind) {
+  return { v: 1, kind, variant: myVariantIndex, owner: myName, mood: petMood.current };
+}
+
+function petSocialSend(msg, peerId) {
+  if (!petSocial.pets || !petSocial.enabled) return;
+  try {
+    const r = petSocial.pets.send(msg, peerId);
+    if (r && typeof r.catch === 'function') r.catch(() => {});
+  } catch (e) {}
+}
+
+function petSocialInit(action, room) {
+  petSocial.pets = action;
+  petSocial.room = room;
+  petSocial.enabled = true;
+  // getSelf() 是异步的；取不到时 selfPeerId 保持 null，只影响"谁先迎接 / 谁当导演"的判定
+  Promise.resolve()
+    .then(() => room.getSelf())
+    .then(self => { petSocial.selfPeerId = (self && self.peerId) || null; })
+    .catch(() => {});
+  action.onMessage((msg, meta) => {
+    // 旧版 Trystero 的 meta 里只有 userId（即 peerId）
+    const peerId = (meta && (meta.peerId || meta.userId)) || null;
+    if (!peerId || !msg || typeof msg !== 'object' || msg.v !== 1 || peerId === petSocial.selfPeerId) return;
+    petSocialOnMsg(peerId, msg);
+  });
+  // 调试钩子（配合 window.__petSocial）：控制台里可手动触发编舞
+  petSocial.forceGreet = () => { const id = petSocialAnyGuestId(); if (id) petSocialGreet(id); };
+  petSocial.forceChase = () => { const id = petSocialAnyGuestId(); if (id) petSocialDoChase(id); };
+  petSocial.steer = petSteerTo; // 调试用：手动驱动一次定向行走
+  if (petSocial.tickTimer) clearInterval(petSocial.tickTimer);
+  petSocial.tickTimer = setInterval(petSocialTick, PET_SOCIAL_TICK_MS);
+}
+
+// room.onPeerJoin：连接一建立就定向自我介绍（双方都会触发，各发一条）
+function petSocialOnPeerJoin(peerId) {
+  if (!peerId || peerId === petSocial.selfPeerId) return;
+  petSocialSend(petSocialBase('hello'), peerId);
+}
+
+function petSocialOnPeerLeave(peerId) {
+  const gone = petSocial.guests.get(peerId);
+  if (gone) petSocialRemoveGuest(peerId, { msg: '🐾 ' + petLabel(gone.owner, gone.name) + ' 回家了' });
+}
+
+function petSocialOnMsg(peerId, msg) {
+  const known = petSocial.guests.has(peerId);
+  const record = petSocialEnsureGuest(peerId, msg);
+  if (!record) return;
+  // 首次听到对方：回一条自我介绍，让对方也能把我渲染出来（每个 peer 只回一次，不会 ping-pong）
+  if (!known) petSocialSend(petSocialBase('hello'), peerId);
+  if (msg.kind === 'hello' || msg.kind === 'mood') {
+    // 迎接由一方发起：peerId 字典序较大者负责，恰好一方；不知道自己的 peerId 时退化为随机
+    if (msg.kind === 'hello' && !known && (petSocial.selfPeerId && petSocial.selfPeerId !== peerId
+      ? petSocial.selfPeerId > peerId : Math.random() < 0.5)) {
+      setTimeout(() => petSocialGreet(peerId), 400 + Math.floor(Math.random() * 1200));
+    }
+    petSocialApplyMood(record, msg.mood);
+  } else if (msg.kind === 'greet') {
+    petSocialOnGreetMsg(msg, record);
+  } else if (msg.kind === 'chase') {
+    petSocialOnChaseMsg(msg, record);
+  }
+}
+
+let moodBroadcastTimer = null;
+// PetMoodFSM.enter() → onMoodChange 回调。情绪可能连续快速切换，防抖 300ms 只发最后一次
+function petSocialBroadcastMood() {
+  if (!petSocial.pets || !petSocial.enabled) return;
+  clearTimeout(moodBroadcastTimer);
+  moodBroadcastTimer = setTimeout(() => petSocialSend(petSocialBase('mood')), 300);
+}
+
+// ---------- 访客宠物生命周期 ----------
+// record 与 petSocial.own 同构：{ owner, name, character, nano, container, tag, chip, steerStop, ... }
+function petSocialEnsureGuest(peerId, meta) {
+  const existing = petSocial.guests.get(peerId);
+  if (existing) return existing.despawning ? null : existing;
+  return petSocialSpawnGuest(peerId, meta);
+}
+
+function petSocialSpawnGuest(peerId, meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const vi = Number.isInteger(m.variant) && m.variant >= 0 && m.variant < PET_VARIANTS.length ? m.variant : 0;
+  const variant = PET_VARIANTS[vi];
+  const record = {
+    peerId,
+    owner: typeof m.owner === 'string' && m.owner.trim() ? m.owner.trim().slice(0, 40) : 'Anon',
+    variant: vi,
+    name: variant.name,
+    emoji: variant.emoji,
+    character: variant.character,
+    colors: variant.colors,
+    mood: isPetMood(m.mood) ? m.mood : 'CALM',
+    halfSize: 20,
+    nano: null, wrap: null, container: null, tag: null, chip: null,
+    steerStop: null, ready: null, seq: 0, lastSocialAt: 0, despawning: false
+  };
+  petSocial.guests.set(peerId, record);
+  // 先给圆片即时存在感，引擎路径就绪后原位升级（失败或满员则保持圆片）
+  petSocialMakeChip(record);
+  record.ready = petSocial.engineReady ? petSocialUpgradeGuest(record) : Promise.resolve(false);
+  return record;
+}
+
+function petSocialEngineGuestCount() {
+  let n = petSocial.pending;
+  for (const r of petSocial.guests.values()) if (r.nano) n++;
+  return n;
+}
+
+// 把圆片访客升级成真的引擎实例。resolve(true) 表示升级成功。
+function petSocialUpgradeGuest(record) {
+  if (record.nano || record.despawning || !window.NanoNomad) return Promise.resolve(false);
+  if (petSocialEngineGuestCount() >= PET_SOCIAL_MAX_GUESTS) return Promise.resolve(false);
+  petSocial.pending++;
+  let wrap = null, guest = null;
+  return (async () => {
+    const base = await petSocialAssetBase(record.character);
+    const cssOk = base && await petSocialCharacterCss(record.character, base);
+    const stage = $('guest-pets-stage');
+    if (!cssOk || !stage || record.despawning) return false;
+    const { NanoNomad, createBrowserHost } = window.NanoNomad;
+    const mobile = window.matchMedia('(max-width: 720px)').matches;
+    const size = mobile ? 34 : 40;
+    // 各挂在自己的包装元素下：引擎只保证容器 id 唯一，不保证能反查"哪个是谁"
+    wrap = document.createElement('div');
+    wrap.className = 'guest-pet';
+    stage.appendChild(wrap);
+    guest = new NanoNomad({
+      host: createBrowserHost(window),
+      mountTarget: wrap,
+      runtimeConfig: {
+        character: record.character,
+        characterBaseUrl: base,
+        characterConfigUrl: base + 'character.json',
+        customColors: record.colors,
+        size,
+        interactive: false,        // 访客宠物纯观赏，不响应点击/拖拽
+        draggable: false,
+        observeForms: false,
+        observeErrors: false,
+        respectReducedMotion: true,
+        persistenceEnabled: false  // 访客不写 ndp_state，避免与主人宠物抢存档
+      }
+    });
+    await guest.start();
+    const container = wrap.querySelector('.ndp-pet-container');
+    // start() 对全部 pose 失败也会 resolve，必须验证真 SVG 挂载
+    if (!container || !container.querySelector('.ndp-pose svg') || record.despawning) {
+      throw new Error('NanoNomad: no SVG pose rendered');
+    }
+    petSocialRemoveChip(record);
+    record.nano = guest;
+    record.wrap = wrap;
+    record.container = container;
+    record.halfSize = size / 2;
+    petSocialMakeTag(record);
+    petSocialApplyMood(record, record.mood);
+    return true;
+  })().catch(e => {
+    // 任何失败都退回 emoji 圆片，聊天与协议不受影响
+    console.warn('Pet social: guest engine unavailable; keeping emoji chip.', e);
+    try { if (guest) guest.destroy(); } catch (err) {}
+    if (wrap) wrap.remove();
+    return false;
+  }).finally(() => { petSocial.pending--; });
+}
+
+function petSocialRemoveGuest(peerId, opts = {}) {
+  const record = petSocial.guests.get(peerId);
+  if (!record) return;
+  petSocial.guests.delete(peerId);
+  record.despawning = true;
+  petSocialStopSteer(record);
+  if (opts.msg) addSystemMsg(opts.msg);
+  // 名字牌立即停更并淡出；圆片淡出；引擎实例淡出后再销毁
+  const { tag, chip, wrap, nano } = record;
+  record.tag = null; record.chip = null; record.wrap = null;
+  record.nano = null; record.container = null;
+  if (tag) petSocialFadeOut(tag);
+  if (chip) petSocialFadeOut(chip);
+  petSocialRefreshStrip();
+  if (wrap) {
+    petSocialFadeOut(wrap);
+    if (nano) setTimeout(() => { try { nano.destroy(); } catch (e) {} }, 520);
+  }
+  // 空出的引擎名额让给圆片里的访客
+  for (const r of petSocial.guests.values()) {
+    if (!r.nano && !r.despawning) { petSocialUpgradeGuest(r); break; }
+  }
+}
+
+// ---------- 降级圆片 / 名字牌 ----------
+function petSocialFadeOut(node) {
+  node.classList.add('pet-leave');
+  setTimeout(() => node.remove(), 520);
+}
+
+// 圆片条：引擎不可用或超出实例上限的访客在这里；超过 PET_SOCIAL_MAX_CHIPS 个时
+// 后面的不单独显示，折叠成末尾的「+N」
+function petSocialRefreshStrip() {
+  const strip = $('guest-pets');
+  if (!strip) return;
+  const chips = [...strip.querySelectorAll('.guest-chip:not(.pet-leave)')];
+  const extra = Math.max(0, chips.length - PET_SOCIAL_MAX_CHIPS);
+  chips.forEach((c, i) => { c.hidden = i >= PET_SOCIAL_MAX_CHIPS; });
+  let more = strip.querySelector('.guest-chip-more');
+  if (extra) {
+    if (!more) {
+      more = el('div', { class: 'guest-chip-more' }, [el('span', { text: '' })]);
+      strip.appendChild(more);
+    }
+    more.firstChild.textContent = '+' + extra;
+    more.title = '还有 ' + extra + ' 只宠物：' + chips.slice(PET_SOCIAL_MAX_CHIPS).map(c => c.title).join('、');
+  } else if (more) {
+    more.remove();
+  }
+  strip.hidden = chips.length === 0;
+}
+
+function petSocialMakeChip(record) {
+  if (record.chip) return;
+  const strip = $('guest-pets');
+  if (!strip) return;
+  const chip = el('div', { class: 'guest-chip', title: petLabel(record.owner, record.name) }, [
+    el('div', { class: 'guest-chip-emoji', text: record.emoji }),
+    el('div', { class: 'guest-chip-name', text: record.name })
+  ]);
+  chip.style.setProperty('--tag', hsl(record.owner, 70, 55));
+  // 「+N」始终排在末尾
+  strip.insertBefore(chip, strip.querySelector('.guest-chip-more'));
+  record.chip = chip;
+  petSocialRefreshStrip();
+}
+
+function petSocialRemoveChip(record) {
+  if (!record.chip) return;
+  const chip = record.chip;
+  record.chip = null;
+  chip.remove();
+  petSocialRefreshStrip();
+}
+
+function petSocialMakeTag(record) {
+  if (record.tag) return;
+  const tag = el('div', { class: 'pet-tag', title: petLabel(record.owner, record.name) }, [
+    el('span', { class: 'pet-tag-name', text: record.name }),
+    el('span', { class: 'pet-tag-owner', text: record.owner })
+  ]);
+  tag.style.setProperty('--tag', hsl(record.owner, 70, 55));
+  document.body.appendChild(tag);
+  record.tag = tag;
+  petSocialPositionTag(record); // 先定位再进入 rAF 循环，避免第一帧闪在左上角
+  petSocialEnsureTagLoop();
+}
+
+// 名字牌位置：rAF 循环读取每个引擎实例的 getPosition()，贴在宠物头顶。
+// hidden 页签时跳过写入，rAF 本身在后台也会被浏览器降频。
+function petSocialEnsureTagLoop() {
+  if (petSocial.tagLoop) return;
+  const tick = () => {
+    petSocial.tagLoop = requestAnimationFrame(tick);
+    if (document.hidden) return;
+    petSocialPositionTag(petSocial.own);
+    for (const r of petSocial.guests.values()) petSocialPositionTag(r);
+  };
+  petSocial.tagLoop = requestAnimationFrame(tick);
+}
+
+function petSocialPositionTag(record) {
+  if (!record || !record.tag || !record.nano) return;
+  let p;
+  try { p = record.nano.getPosition(); } catch (e) { return; }
+  if (!p || typeof p.x !== 'number') return;
+  // 宠物贴近屏幕边缘时钳制牌中心，避免名字牌被视口裁切
+  const half = Math.max(record.tag.offsetWidth / 2 + 4, 0);
+  const cx = Math.min(Math.max(p.x + record.halfSize, half), Math.max(0, window.innerWidth - half));
+  record.tag.style.transform =
+    'translate3d(' + Math.round(cx) + 'px,' + Math.round(p.y - 26) + 'px,0) translateX(-50%)';
+}
+
+// ---------- 资产缓存（每个 character 只解析/加载一次，覆盖所有实例） ----------
+function petSocialAssetBase(character) {
+  if (!petSocial.assetBases[character]) petSocial.assetBases[character] = resolveAssetBase(character);
+  return petSocial.assetBases[character];
+}
+function petSocialCharacterCss(character, base) {
+  if (!petSocial.cssPromises[character]) {
+    const cssFile = character + '.css';
+    petSocial.cssPromises[character] = loadCharacterCss(base + cssFile, 6000)
+      .then(ok => ok ? true : loadCharacterCss(NANONOMAD_CDN_ASSETS + character + '/' + cssFile, 6000));
+  }
+  return petSocial.cssPromises[character];
+}
+
+// ---------- 引擎驱动 ----------
+// 情绪 → 引擎动作，带猫包降级链（猫没有 run/sleep 能力，play() 会返回 false）
+function playStateWithFallback(nano, state) {
+  if (!nano || !state) return false;
+  const chain = { run: ['run', 'walk'], sleep: ['sleep', 'sit'] };
+  for (const s of (chain[state] || [state])) {
+    try { if (nano.play(s)) return true; } catch (e) {}
+  }
+  return false;
+}
+
+// 定向行走。引擎的行为层每个物理步都会用自己的随机方向调 movement.walkTo()，
+// 然后才做物理积分——从外部直接调 walkTo 会在同一帧内被覆盖。所以这里给该实例的
+// behavior.update 包一层，在"行为层定方向"之后、"物理积分"之前改写方向（引擎自带的
+// pee 行为就是在自己的状态更新里这样做的）。依赖 vendored 1.1.0 的内部调用顺序
+// behavior.update → movement.update，全部特性检测，不可用时静默放弃定向。
+// 返回停止函数；opts = { maxMs, arrive, speed, reenter, onArrive, onDone }
+function petSteerTo(nano, getX, opts = {}) {
+  const behavior = nano && nano._behavior, mv = nano && nano._movement;
+  if (!behavior || !mv || typeof behavior.update !== 'function' || typeof mv.walkTo !== 'function' ||
+      typeof nano.getPosition !== 'function') return () => {};
+  // 调用方总是先停掉同一只宠物上一次的编舞；这里兜底清掉可能残留的包装
+  if (Object.prototype.hasOwnProperty.call(behavior, 'update')) delete behavior.update;
+  const orig = behavior.update;
+  const maxMs = opts.maxMs || 2600, arrive = opts.arrive || 30;
+  const speed = opts.speed || 0, reenter = opts.reenter || 'walk';
+  const until = Date.now() + maxMs;
+  let stopped = false;
+  const hooked = function (dt) {
+    orig.call(behavior, dt);
+    if (stopped) return;
+    let p, tx;
+    try { p = nano.getPosition(); tx = getX(); } catch (e) { finish(false); return; }
+    if (!p || tx == null || Date.now() > until) { finish(false); return; }
+    const dx = tx - p.x;
+    if (Math.abs(dx) <= arrive) { finish(true); return; }
+    try {
+      // 落地后的 idle/sit 等会打断行走，重新拉回；空中（jump/fall）不打断
+      const st = behavior.getState();
+      if (st !== 'walk' && st !== 'run' && st !== 'jump' && st !== 'fall') playStateWithFallback(nano, reenter);
+      if (speed && mv.setSpeedMultiplier) mv.setSpeedMultiplier(speed);
+      mv.walkTo(dx > 0 ? 1 : -1);
+    } catch (e) { finish(false); }
+  };
+  const finish = arrived => {
+    if (stopped) return;
+    stopped = true;
+    if (behavior.update === hooked) delete behavior.update; // 还原原型方法
+    if (speed && mv.setSpeedMultiplier) { try { mv.setSpeedMultiplier(1); } catch (e) {} }
+    if (arrived && opts.onArrive) { try { opts.onArrive(); } catch (e) {} }
+    if (opts.onDone) { try { opts.onDone(arrived); } catch (e) {} }
+  };
+  behavior.update = hooked;
+  return () => finish(false);
+}
+
+// ---------- 编舞 ----------
+// actor / target 都是与 petSocial.own 同构的 record
+function petSocialAnyGuestId() {
+  for (const r of petSocial.guests.values()) if (r.nano && !r.despawning) return r.peerId;
+  return null;
+}
+
+// 访客可能还在升级（拉资源 / 起引擎），最多等 2.5s；超时或失败就没有可动画的实例
+async function petSocialWhenEngine(record) {
+  if (!record || record.despawning) return false;
+  if (record.nano) return true;
+  if (!record.ready) return false;
+  await Promise.race([record.ready, new Promise(r => setTimeout(r, 2500))]);
+  return !!(record.nano && !record.despawning);
+}
+
+function petSocialStopSteer(record) {
+  if (record && record.steerStop) {
+    const stop = record.steerStop;
+    record.steerStop = null;
+    try { stop(); } catch (e) {}
+  }
+}
+
+// 同一只宠物可能同时被迎接 / 追逐 / 被追命中：每次编舞递增 seq，
+// 等资源回来后发现自己已被更新的编舞取代就放弃
+async function petSocialRunGreet(actor, target) {
+  if (!actor || !actor.nano || !target || target.despawning) return;
+  const seq = ++actor.seq;
+  if (!(await petSocialWhenEngine(target))) return;
+  if (actor.seq !== seq || actor.despawning) return;
+  const nano = actor.nano, targetNano = target.nano;
+  try { nano.react('pet', { target: target.container || undefined }); } catch (e) {}
+  playStateWithFallback(nano, 'walk');
+  petSocialStopSteer(actor);
+  actor.steerStop = petSteerTo(nano, () => { try { return targetNano.getPosition().x; } catch (e) { return null; } }, {
+    maxMs: 3000, arrive: 34,
+    onArrive: () => { playStateWithFallback(nano, 'jump'); try { nano.react('success'); } catch (e) {} },
+    onDone: () => { if (actor === petSocial.own) petSocial.busyUntil = 0; }
+  });
+}
+
+// 追击者走向目标宠物；狗用 run，猫包没有 run 能力就用 walk × 1.9 模拟冲刺
+async function petSocialRunChase(actor, target) {
+  if (!actor || !actor.nano || !target || target.despawning) return;
+  const seq = ++actor.seq;
+  if (!(await petSocialWhenEngine(target))) return;
+  if (actor.seq !== seq || actor.despawning) return;
+  const nano = actor.nano, targetNano = target.nano;
+  try { nano.react('pet', { target: target.container || undefined }); } catch (e) {}
+  const canRun = actor.character === 'dog';
+  playStateWithFallback(nano, canRun ? 'run' : 'walk');
+  petSocialStopSteer(actor);
+  actor.steerStop = petSteerTo(nano, () => { try { return targetNano.getPosition().x; } catch (e) { return null; } }, {
+    maxMs: 4600, arrive: 40, speed: canRun ? 0 : 1.9, reenter: canRun ? 'run' : 'walk',
+    onArrive: () => { playStateWithFallback(nano, 'jump'); try { nano.react('success'); } catch (e) {} },
+    onDone: () => { if (actor === petSocial.own) petSocial.busyUntil = 0; }
+  });
+}
+
+// 被追的一方：受惊反应 + 朝远离追击者的一侧跑一小段（主人宠物与访客副本通用）
+function petSocialRunFlee(prey, predator) {
+  if (!prey || prey.despawning || !prey.nano) return;
+  if (prey === petSocial.own) {
+    if (Date.now() < petSocial.busyUntil) return; // 主人宠物正忙（比如正在迎接）
+    petSocial.busyUntil = Date.now() + 2200;
+  }
+  prey.seq++;
+  const nano = prey.nano;
+  const away = Math.random() < 0.5 ? -160 : 160; // 追击者位置未知时随便挑一边
+  try { nano.react('pet'); } catch (e) {}
+  playStateWithFallback(nano, 'walk');
+  petSocialStopSteer(prey);
+  prey.steerStop = petSteerTo(nano, () => {
+    try {
+      const p = nano.getPosition();
+      if (!p) return null;
+      const q = predator && predator.nano && !predator.despawning ? predator.nano.getPosition() : null;
+      return q ? p.x + (p.x >= q.x ? 160 : -160) : p.x + away;
+    } catch (e) { return null; }
+  }, { maxMs: 1800, onDone: () => { if (prey === petSocial.own) petSocial.busyUntil = 0; } });
+}
+
+// 10s 一拍。① 对账：连接已经不在、却没收到离场事件的访客在这里清掉。
+// ② 追逐调度：peerId 最小的那个客户端当"导演"，全房间同一时刻只有它会发起追逐，
+//    聊天流里的追逐播报因此有上界，且各端看到的一致。
+function petSocialTick() {
+  if (!petSocial.enabled) return;
+  petSocialReconcile();
+  if (document.hidden || !petSocial.own) return;
+  if (Date.now() < Math.max(petSocial.busyUntil, petSocial.lastChaseAt + PET_SOCIAL_CHASE_COOLDOWN)) return;
+  if (petMood.current === 'SLEEPY' || petMood.current === 'LONELY') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!petSocialIsDirector() || Math.random() > 0.25) return;
+  const ids = [...petSocial.guests.values()].filter(r => r.nano && !r.despawning).map(r => r.peerId);
+  if (ids.length) petSocialDoChase(ids[Math.floor(Math.random() * ids.length)]);
+}
+
+function petSocialReconcile() {
+  let live;
+  try { live = new Set(Object.keys(petSocial.room.getPeers())); } catch (e) { return; }
+  for (const peerId of [...petSocial.guests.keys()]) {
+    if (!live.has(peerId)) petSocialOnPeerLeave(peerId);
+  }
+}
+
+function petSocialIsDirector() {
+  const me = petSocial.selfPeerId;
+  if (!me) return false;
+  for (const r of petSocial.guests.values()) {
+    if (!r.despawning && typeof r.peerId === 'string' && r.peerId < me) return false;
+  }
+  return true;
+}
+
+// 主人宠物跑去迎接某位访客（只由本地发起方调用，见 petSocialOnMsg）
+async function petSocialGreet(peerId) {
+  const record = petSocial.guests.get(peerId);
+  if (!record || record.despawning || Date.now() < petSocial.busyUntil) return;
+  petSocial.busyUntil = Date.now() + 3400;
+  petSocialSend({ ...petSocialBase('greet'), target: peerId });
+  addSystemMsg('🐾 ' + petLabel(myName, myPetName()) + ' 跑去迎接 ' + petLabel(record.owner, record.name) + ' 了');
+  if (petSocial.own) await petSocialRunGreet(petSocial.own, record);
+}
+
+// 主人宠物追某位访客（导演调度，或控制台 forceChase）
+async function petSocialDoChase(peerId) {
+  const record = petSocial.guests.get(peerId);
+  if (!record || record.despawning || !petSocial.own || Date.now() < petSocial.busyUntil) return;
+  petSocial.lastChaseAt = Date.now();
+  petSocial.busyUntil = Date.now() + 5200;
+  petSocialSend({ ...petSocialBase('chase'), target: peerId });
+  addSystemMsg('🐾 ' + petLabel(myName, myPetName()) + ' 追着 ' + petLabel(record.owner, record.name) + ' 满屋子跑');
+  petSocialRunFlee(record, petSocial.own);
+  await petSocialRunChase(petSocial.own, record);
+}
+
+// 同一 peer 的社交播报限频，避免被刷屏
+function petSocialSocialAllowed(record) {
+  const now = Date.now();
+  if (now - record.lastSocialAt < PET_SOCIAL_MSG_GAP) return false;
+  record.lastSocialAt = now;
+  return true;
+}
+
+// 收到「A 迎接 B」：各端在聊天流播报，A 的本地副本走过去；B 若是主人宠物则开心回应
+function petSocialOnGreetMsg(msg, actor) {
+  if (typeof msg.target !== 'string' || !petSocialSocialAllowed(actor)) return;
+  const target = petSocialTargetOf(msg.target);
+  addSystemMsg('🐾 ' + petLabel(actor.owner, actor.name) + ' 跑去迎接 ' +
+    (target ? petLabel(target.owner, target.name) : '一只宠物') + ' 了');
+  petSocialRunGreet(actor, target);
+  // 被迎接的是主人宠物：开心回应
+  if (petSocial.selfPeerId && msg.target === petSocial.selfPeerId && petSocial.own && Date.now() >= petSocial.busyUntil) {
+    petSocial.busyUntil = Date.now() + 1500;
+    try { nanoPet.react('pet'); } catch (e) {}
+    playStateWithFallback(nanoPet, 'jump');
+  }
+}
+
+// 收到「A 追 B」：A 的本地副本追过去，B（可能是主人宠物）受惊走避
+function petSocialOnChaseMsg(msg, chaser) {
+  if (typeof msg.target !== 'string' || !petSocialSocialAllowed(chaser)) return;
+  const target = petSocialTargetOf(msg.target);
+  addSystemMsg('🐾 ' + petLabel(chaser.owner, chaser.name) + ' 追着 ' +
+    (target ? petLabel(target.owner, target.name) : '一只宠物') + ' 满屋子跑');
+  petSocialRunChase(chaser, target);
+  petSocialRunFlee(target, chaser);
+}
+
+function petSocialTargetOf(peerId) {
+  if (petSocial.selfPeerId && peerId === petSocial.selfPeerId) return petSocial.own;
+  return petSocial.guests.get(peerId) || null;
+}
+
+// ---------- 情绪镜像 ----------
+// 对端的情绪表与本机相同：按情绪名查表，复现同样的动作和反应
+function petSocialApplyMood(record, mood) {
+  if (!record || record.despawning) return;
+  record.mood = isPetMood(mood) ? mood : 'CALM';
+  const def = PetMood[record.mood];
+  if (record.nano) {
+    playStateWithFallback(record.nano, def.engineState);
+    if (def.reactType) {
+      const repeats = def.repeat || 1;
+      for (let i = 0; i < repeats; i++) {
+        setTimeout(() => {
+          if (record.nano && !record.despawning) { try { record.nano.react(def.reactType); } catch (e) {} }
+        }, i * 260);
+      }
+    }
+  }
+  if (record.chip) { // 圆片小反应，保证降级路径也有情绪反馈
+    record.chip.classList.remove('react');
+    void record.chip.offsetWidth;
+    record.chip.classList.add('react');
+    setTimeout(() => { if (record.chip) record.chip.classList.remove('react'); }, 600);
+  }
+}
+
+// ---------- 引擎就绪（initPet 成功后调用） ----------
+function petSocialOnEngineReady() {
+  petSocial.engineReady = true;
+  const v = PET_VARIANTS[myVariantIndex] || PET_VARIANTS[0];
+  const mobile = window.matchMedia('(max-width: 720px)').matches;
+  petSocial.own = {
+    peerId: null, owner: myName, name: v.name, emoji: v.emoji, character: v.character,
+    mood: petMood.current, halfSize: (mobile ? 40 : 46) / 2,
+    nano: nanoPet, wrap: null, container: document.getElementById('ndp-pet-container'),
+    tag: null, chip: null, steerStop: null, ready: null, seq: 0, lastSocialAt: 0, despawning: false
+  };
+  petSocialMakeTag(petSocial.own);
+  // 把等待期的访客 emoji 圆片升级成真的宠物实例
+  for (const r of petSocial.guests.values()) petSocialUpgradeGuest(r);
 }
 
 // ---------- Chat helpers ----------
@@ -1577,6 +2335,14 @@ function join() {
   // 给诊断面板用的引用
   window.__diagRoom = room;
   window.__diagProfile = profile;
+  // 宠物社交层：makeAction('pet') 传输 hello/mood/greet/chase 意图
+  const pets = room.makeAction('pet');
+  petSocialInit(pets, room);
+  window.__petSocial = petSocial;
+  // 宠物按"连接"识别：同一个用户的第二个 tab 也是一只独立的宠物，所以挂在 peer 级
+  // 事件上。onUserJoin / onUserLeave 是用户级事件，对共享身份的 peer 不会触发。
+  room.onPeerJoin(({ peerId, userId }) => petSocialOnPeerJoin(peerId || userId));
+  room.onPeerLeave(({ peerId, userId }) => petSocialOnPeerLeave(peerId || userId));
   const diagUpdate = () => refreshRoomStatus(room, profile);
   diagUpdate();
   const peerName = (userId) => profile.getAll()[userId]?.name || 'unknown';
