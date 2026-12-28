@@ -5073,12 +5073,14 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
           o = o || {};
           var now = optNow(o);
           return verifyInvite(vc, { now: now }).then(function (r) {
-            if (!r.valid) return { accepted: false, reason: r.reason };
+            if (!r.valid) return { accepted: false, code: 'invalid', reason: r.reason };
             var key = 'invite:' + r.nonce;
             return store.isSeen(key).then(function (s) {
-              if (s) return { accepted: false, reason: '邀请 nonce 已消费（§14.1）' };
+              // code:'nonce-replayed' 让 host 引擎区分“同一链接的后续宾客/同 peer 重试”
+              // 与真正的伪造/过期邀请；r.nonce/r.room 一并带回用于幂等补 ACK 与计数。
+              if (s) return { accepted: false, code: 'nonce-replayed', nonce: r.nonce, room: r.room, reason: '邀请 nonce 已消费（§14.1）' };
               return store.markSeen(key).then(function () {
-                return { accepted: true, room: r.room, nonce: r.nonce };
+                return { accepted: true, code: 'ok', room: r.room, nonce: r.nonce };
               });
             });
           });
@@ -5301,6 +5303,7 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
 
   var WIRE = {
     INVITE: 'invite',
+    INVITE_ACK: 'invite-ack',
     CHALLENGE: 'challenge',
     CHALLENGE_RESPONSE: 'challenge-response',
     CREDENTIAL: 'credential',
@@ -5474,8 +5477,42 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
         return tx.sendTo(peerId, wireMsg(WIRE.CHALLENGE, { challenge: challenge }));
       }
 
+      // 向出示邀请的访客回签名 ACK：访客据此把传输层 peerId 与邀请中的 host DID
+      // 密码学绑定（多人 mesh 里每个客户端都内嵌 host 引擎，都会下发挑战）。
+      function sendInviteAck(from, vc, r) {
+        var cs = (vc && vc.credentialSubject) || {};
+        var ack = {
+          nonce: r.nonce,
+          room: r.room || cs.room || room || null,
+          host: identity.did,
+          peerId: from,
+          ts: Date.now()
+        };
+        return identity.sign(ack).then(function (signed) {
+          return tx.sendTo(from, wireMsg(WIRE.INVITE_ACK, { ack: signed.payload, sig: signed.sig }));
+        }).catch(function () { /* ACK 仅用于加速与身份绑定，失败不影响入房 */ });
+      }
+
+      // 同一邀请链接可被多位宾客复用：nonce 在本站只登记一次；后续持同一有效令牌的
+      // 新 peer 按令牌 maxUses 对“不同 peer”计数放行，同一 peer 重发则幂等补 ACK。
+      function admitInvitePeer(from, vc, r, shared) {
+        var s = sessionOf(from);
+        var isNew = !s.inviteAccepted;
+        s.inviteAccepted = true;
+        s.inviteNonce = r.nonce;
+        if (isNew) {
+          emit(opts, 'invite-consumed', { peerId: from, room: r.room, nonce: r.nonce, shared: !!shared });
+        }
+        return sendChallenge(from).then(function () {
+          return sendInviteAck(from, vc, r);
+        }).then(function () { refreshState(); return true; });
+      }
+
       // ── wire 消息处理 ──
       function handleInvitePresentation(from, data) {
+        // 经 #invite= 进入的访客页也内嵌 host 引擎；只有真正的站点主端消费邀请，
+        // 避免宾客之间把共享 nonce 在各自 trust graph 里提前登记/误拒。
+        if (opts.acceptInvites === false) return Promise.resolve(false);
         var vc = T.parseInviteToken(String(data.invite || ''));
         if (!vc) {
           emit(opts, 'invite-rejected', { peerId: from, reason: '令牌无法解析（payload.sig 两段 base64url）' });
@@ -5487,14 +5524,30 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
           return Promise.resolve(false);
         }
         return graph.consumeInviteNonce(vc).then(function (r) {
-          if (!r.accepted) {
-            emit(opts, 'invite-rejected', { peerId: from, reason: r.reason });
-            return false;
+          if (r.accepted) return admitInvitePeer(from, vc, r, false);
+          if (r.code === 'nonce-replayed') {
+            // 同一 peer 的可靠重试：幂等补 ACK，不再刷“邀请被拒绝”
+            var existing = sessionOf(from);
+            if (existing.inviteAccepted && existing.inviteNonce === r.nonce) {
+              return sendInviteAck(from, vc, r).then(function () { return true; });
+            }
+            // 同一链接分享给多位宾客：按令牌内 maxUses 对不同 peer 计数
+            var maxUses = cs.maxUses || 1;
+            var used = 0;
+            for (var k in sessions) {
+              if (sessions[k].inviteAccepted && sessions[k].inviteNonce === r.nonce) used++;
+            }
+            if (used >= maxUses) {
+              emit(opts, 'invite-rejected', {
+                peerId: from,
+                reason: '邀请链接已达最大使用次数（maxUses=' + maxUses + '），请联系房主重新生成'
+              });
+              return false;
+            }
+            return admitInvitePeer(from, vc, r, true);
           }
-          var s = sessionOf(from);
-          s.inviteAccepted = true;
-          emit(opts, 'invite-consumed', { peerId: from, room: r.room, nonce: r.nonce });
-          return sendChallenge(from).then(function () { refreshState(); return true; });
+          emit(opts, 'invite-rejected', { peerId: from, reason: r.reason });
+          return false;
         });
       }
 
@@ -5805,12 +5858,20 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
       var invite = null;      // 邀请描述符
       var hostDid = null;
       var hostPeerId = null;
+      var hostPeerAuthenticated = false; // 经签名 INVITE_ACK 密码学确认
       var verifiedLocal = false;
       var tx = makeTransport(opts, adapter);
+      // 邀请可靠出示的重试状态（见 enter()）
+      var inviteAcked = false;
+      var inviteRetryCount = 0;
+      var inviteRetryTimer = null;
 
       // ── wire 消息处理 ──
       function handleChallenge(from, data) {
-        hostPeerId = from;
+        // 多人 mesh 中每个客户端都内嵌 host 引擎并下发挑战；hostPeerId 只在未绑定时
+        // 采用第一个挑战者（房主最先在房），之后以签名 INVITE_ACK 的绑定为权威，
+        // 避免被其他宾客的内嵌 host 覆盖导致凭证/报告发错对象。
+        if (!hostPeerId) hostPeerId = from;
         return T.issueChallengeResponse(identity, {
           peerId: adapter.myPeerId,
           challenge: data.challenge
@@ -5862,11 +5923,35 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
           refreshState();
         }
       });
+      // 站点主对 INVITE 的签名 ACK：用邀请中携带的 host DID 验签，通过后把 ACK
+      // 来源 peerId 绑定为权威 hostPeerId，并停止邀请重试。旧版 host 不回 ACK 时
+      // 退化为“首个挑战者 + 定时/重连重试”，仍能完成入房（Tier 0/挑战绑定）。
+      function handleInviteAck(from, data) {
+        var ack = data.ack || {};
+        var wantHost = hostDid || (invite && invite.hostDid);
+        var sigOkP = wantHost
+          ? I.verifyWith(wantHost, ack, data.sig).catch(function () { return false; })
+          : Promise.resolve(false);
+        return sigOkP.then(function (ok) {
+          if (ok && ack.host === wantHost && (!ack.peerId || ack.peerId === adapter.myPeerId)) {
+            hostPeerId = from;
+            hostPeerAuthenticated = true;
+          } else if (!hostPeerId) {
+            hostPeerId = from;
+          }
+          inviteAcked = true;
+          stopInviteRetry();
+          emit(opts, 'invite-acked', { hostPeerId: from, authenticated: !!ok });
+          return refreshState();
+        });
+      }
+
       adapter.on('message', function (ev) {
         var from = ev && ev.from, data = ev && ev.data;
         if (!data || data.v !== VERSION || typeof data.t !== 'string') return;
         try {
           switch (data.t) {
+            case WIRE.INVITE_ACK: handleInviteAck(from, data); break;
             case WIRE.CHALLENGE: handleChallenge(from, data); break;
             case WIRE.CREDENTIAL: handleCredential(from, data); break;
             case WIRE.STATUS_LIST: handleStatusList(from, data); break;
@@ -5935,7 +6020,7 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
                   nonce: invite.nonce, maxUses: invite.maxUses, intro: invite.intro
                 } : null,
                 hostDid: hostDid, hostFingerprint: results[0],
-                hostPeerId: hostPeerId,
+                hostPeerId: hostPeerId, hostPeerAuthenticated: hostPeerAuthenticated,
                 safetyCode: results[1],
                 verified: verifiedLocal,
                 hostView: results[2],
@@ -5998,6 +6083,31 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
         });
       }
 
+      // ── 邀请可靠出示 ──
+      // Trystero action.send 不会为尚未建立的 peer 连接排队：首次进入时 P2P 连接往往
+      // 还没建立（实测公共 broker/复杂 NAT 下需 10~20 秒），一次性广播会永久丢失，
+      // 房主侧表现为“没有收到邀请、看不到受邀状态”。策略：进入即发 + 每个新 peer
+      // 连接时立即重发 + 定时重试，直到收到站点主签名 INVITE_ACK 或达到上限。
+      var INVITE_RETRY_MS = 2000;
+      var INVITE_MAX_RETRIES = 30; // 最长约 60s，覆盖慢打洞与 broker 抖动
+      function stopInviteRetry() {
+        if (inviteRetryTimer) { clearTimeout(inviteRetryTimer); inviteRetryTimer = null; }
+      }
+      function sendInvitePresentation() {
+        if (!invite || inviteAcked) return Promise.resolve();
+        return tx.broadcast(wireMsg(WIRE.INVITE, { invite: invite.token }));
+      }
+      function scheduleInviteRetry() {
+        stopInviteRetry();
+        if (inviteAcked || inviteRetryCount >= INVITE_MAX_RETRIES) return;
+        inviteRetryTimer = setTimeout(function () {
+          inviteRetryTimer = null;
+          if (inviteAcked) return;
+          inviteRetryCount++;
+          sendInvitePresentation().then(function () { scheduleInviteRetry(); });
+        }, INVITE_RETRY_MS);
+      }
+
       // 进入房间并出示令牌（nonce 一次性消费在站点侧，§12）
       function enter() {
         if (!invite) return Promise.reject(new Error('enter: 请先 openInvite'));
@@ -6006,7 +6116,15 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
           // 状态只能沿 invited→joined→challenge-ok→verified 前进，不能回退覆盖。
           if (phase !== 'challenge-ok' && phase !== 'verified') phase = 'joined';
           emit(opts, 'entered-room', { room: invite.room, peerId: adapter.myPeerId });
-          return tx.broadcast(wireMsg(WIRE.INVITE, { invite: invite.token })).then(function () {
+          // 新传输连接（很可能就是站点主）出现时立即重发；adapter 注册 join 监听会
+          // 对 knownPeers 重放，已在线的房主也会立刻再收到一次（host 侧幂等）。
+          adapter.on('join', function () {
+            if (!inviteAcked) sendInvitePresentation();
+          });
+          inviteAcked = false;
+          inviteRetryCount = 0;
+          return sendInvitePresentation().then(function () {
+            scheduleInviteRetry();
             return refreshState();
           });
         });
@@ -7696,9 +7814,28 @@ async function join() {
   const diagUpdate = () => refreshRoomStatus(room, profile);
   diagUpdate();
   const peerName = (userId) => profile.getAll()[userId]?.name || 'unknown';
+  // 在线名单以 Trystero 稳定 userId 为唯一键。旧实现用“昵称 !== myName”排除自己，
+  // 当两位宾客同名（或与房主同名）时会把远端成员一并过滤，导致人数少算、房主视角
+  // “看不到人加入”。getSelf 落定前的极短窗口保留昵称过滤作为兜底。
+  let selfUserId = null;
+  try {
+    room.getSelf().then(self => {
+      const uid = self && (self.userId || self.peerId);
+      if (uid) { selfUserId = uid; updateStatus(); }
+    }).catch(() => {});
+  } catch (e) { /* getSelf 不可用时退回昵称过滤 */ }
   const updateStatus = () => {
-    const all = profile.getAll();
-    const names = [myName, ...Object.values(all).map(p => p.name).filter(n => n !== myName)];
+    const all = profile.getAll() || {};
+    const remoteNames = [];
+    Object.keys(all).forEach(uid => {
+      const p = all[uid];
+      if (!p || !p.name) return;
+      if (selfUserId && uid === selfUserId) return; // 用稳定 ID 排除自己，而非昵称
+      remoteNames.push(p.name);
+    });
+    const names = selfUserId
+      ? [myName, ...remoteNames]
+      : [myName, ...remoteNames.filter(n => n !== myName)];
     $('status-text').textContent = names.length + ' online';
     const popup = $('status-popup');
     popup.innerHTML = '';
@@ -7924,26 +8061,6 @@ function makeTrysteroTrustAdapter(room, action) {
   };
 }
 
-// Trystero 的 action.send 不会为尚未建立的 peer 连接排队：访客若在传输层 peer
-// 出现前广播唯一一次 INVITE，消息会直接丢失。enter() 前先等适配器看到首个 peer；
-// 超时（例如房间里暂时只有自己）也继续，避免把用户永久卡在入房流程。
-function waitForTrustPeer(adapter, timeoutMs) {
-  return new Promise(resolve => {
-    let done = false;
-    let off = null;
-    const timer = setTimeout(finish, timeoutMs);
-    function finish() {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (off) { try { off(); } catch (e) {} }
-      resolve();
-    }
-    if (adapter.peerIds().length) { clearTimeout(timer); resolve(); return; }
-    off = adapter.on('join', finish); // 适配器会对已在线 peer 重放，不会漏
-  });
-}
-
 // ---------- 入房后创建 host + guest（双端同页共存）----------
 // host 端：对任何入房 peer 发挑战并绑定 DID（§13）、消费邀请 nonce、收发凭证；
 // guest 端：应答挑战（公共房间也完成逐对绑定），经 #invite= 进入时出示令牌。
@@ -7958,6 +8075,9 @@ async function initTrustForRoom(room) {
   });
   onboardingHost = await OB.createOnboardingHost({
     identity: myIdentity, graph: trustGraph, adapter: trustAdapter, room: currentRoom,
+    // 只有手动建房/输房号的一端是站点主；经 #invite= 进入的访客页虽内嵌 host
+    // 引擎用于挑战绑定，但不消费邀请、不登记 nonce（同一链接多宾客复用的关键）。
+    acceptInvites: !enteredViaInvite,
     onState: s => { hostState = s; renderTrustPanel(); },
     onEvent: onHostEvent
   });
@@ -7971,7 +8091,8 @@ async function initTrustForRoom(room) {
       const desc = await onboardingGuest.openInvite(pendingInviteValue);
       addSystemMsg('💌 邀请验证通过：进入房间 "' + desc.room + '"（站点主 #' + desc.hostFingerprint +
         (desc.intro ? '，留言：' + desc.intro : '') + '）');
-      await waitForTrustPeer(trustAdapter, 5000);
+      // enter() 内部已实现“零 peer 也可发送 + join 即重发 + 定时重试至 ACK”，
+      // 不再需要在此固定等待 5s（实测 P2P 建连常需 10~20s，旧等待必然超时丢邀请）。
       await onboardingGuest.enter();
       // 成功入房后移除 #invite= 片段，防刷新重放（nonce 已单站消费，协议 §12/§14.1）
       history.replaceState(null, '', location.pathname + location.search);
@@ -7988,7 +8109,9 @@ function onHostEvent(type, d) {
   // host 与 guest 两个对象共用一条 wire 消息流：重放回声（seenIds 拦截）不重复提示
   if (d && d.replay) return;
   let msg = null;
-  if (type === 'invite-consumed' && obTrustedInfo(d)) msg = '🔒 收到邀请出示：nonce 已消费，访客入房';
+  if (type === 'invite-consumed' && obTrustedInfo(d)) msg = d.shared
+    ? '🔒 收到同链接的另一位宾客出示：邀请有效，已按 maxUses 入房'
+    : '🔒 收到邀请出示：nonce 已消费，访客入房';
   else if (type === 'peer-bound') msg = '✅ 成员身份已绑定（挑战应答通过）：' + obShortDid(d.did);
   else if (type === 'verified') msg = '🔐 安全码核对完成（out-of-band）';
   else if (type === 'credential-received' && obTrustedInfo(d)) msg = '📜 收到凭证：' + obShortDid(d.issuer || '') + ' → ' + obShortDid(d.subject || '');
@@ -8013,6 +8136,9 @@ function onGuestEvent(type, d) {
   // 凭证 / 状态列表 / report 由 host 端事件统一提示，这里只报访客特有事件
   let msg = null;
   if (type === 'challenge-ok') msg = '🔒 挑战应答完成：身份已绑定到本连接（断线重连将重验）';
+  else if (type === 'invite-acked') msg = d.authenticated
+    ? '🔒 站点主已确认邀请，房主身份与本连接已密码学绑定'
+    : '🔒 房间内站点主已接收邀请出示';
   else if (type === 'verified') msg = '🔐 安全码核对完成（out-of-band）';
   else if (type === 'status-list-received' && d.accepted && guestState && guestState.endorsement) {
     // 吊销 / 续签直接关系访客手里的背书，给一条明确反馈
@@ -8143,7 +8269,7 @@ function renderTrustPanel() {
     // 站点主视角
     html += '<div class="diag-section"><div class="diag-section-title">邀请（你是本房站点主 · 信任根）</div>'
       + '<input id="ob-intro" class="ob-input" placeholder="介绍语（可选，写入邀请信封）" value="' + escHtml(obIntroDraft) + '">'
-      + '<div class="ob-actions"><button class="ob-btn primary" data-ob="make-invite">生成邀请链接并复制（7 天）</button></div>'
+      + '<div class="ob-actions"><button class="ob-btn primary" data-ob="make-invite">生成邀请链接并复制（7 天 · 可多位宾客）</button></div>'
       + (obLastInvite ? '<input class="ob-input mono" readonly value="' + escHtml(obLastInvite) + '" onclick="this.select()"><div class="ob-actions"><button class="ob-btn" data-ob="copy-invite">复制链接</button></div>' : '')
       + '</div>';
 
@@ -8204,12 +8330,15 @@ $('trust-body').addEventListener('click', async e => {
     if (act === 'make-invite') {
       if (!onboardingHost || !currentRoom) return;
       const inv = await onboardingHost.createInvite({
-        site: location.href.split('#')[0], room: currentRoom, ttlDays: 7, maxUses: 1,
+        // 一个房间邀请链接会被房主发给多位宾客（群聊/转发），令牌 maxUses 放宽到
+        // 10：host 引擎按“不同 peer”计数，同一宾客断线重发幂等，超出才拒绝。
+        site: location.href.split('#')[0], room: currentRoom, ttlDays: 7, maxUses: 10,
         intro: obIntroDraft.trim() || null
       });
       obLastInvite = inv.link;
       await obCopy(inv.link);
-      addSystemMsg('💌 邀请链接已生成（房间 "' + inv.room + '"，有效期至 ' + inv.validUntilISO + '）并复制到剪贴板');
+      addSystemMsg('💌 邀请链接已生成（房间 "' + inv.room + '"，有效期至 ' + inv.validUntilISO +
+        '，同一链接最多 ' + inv.maxUses + ' 位宾客）并复制到剪贴板');
       renderTrustPanel();
     } else if (act === 'copy-invite') {
       await obCopy(obLastInvite);
