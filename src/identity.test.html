@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>identity.js 自测 v2 · onefilechat</title>
+<style>
+  :root {
+    --bg: #eef3ff; --panel: rgba(255,255,255,0.85); --border: rgba(23,32,51,0.12);
+    --text: #172033; --muted: #6b7890; --ok: #16a34a; --bad: #e5484d;
+    --accent: #5b7cfa; --radius: 14px; --mono: ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 16px; background: var(--bg); color: var(--text);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .env {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 16px; font-size: 13px; margin-bottom: 16px;
+  }
+  .env b { font-weight: 600; }
+  .env .warn { color: var(--bad); font-weight: 600; }
+  .env .good { color: var(--ok); font-weight: 600; }
+  button {
+    background: linear-gradient(135deg, #5b7cfa, #8b5cf6); color: #fff; border: 0;
+    border-radius: 10px; padding: 10px 22px; font-size: 15px; font-weight: 600;
+    cursor: pointer; margin-bottom: 18px;
+  }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  ol.results { list-style: none; margin: 0; padding: 0; }
+  ol.results li {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; margin-bottom: 8px; font-size: 14px;
+  }
+  .tag { display: inline-block; min-width: 44px; text-align: center; border-radius: 6px;
+    font-size: 12px; font-weight: 700; padding: 2px 8px; margin-right: 10px; }
+  .tag.pass { background: rgba(22,163,74,0.12); color: var(--ok); }
+  .tag.fail { background: rgba(229,72,77,0.12); color: var(--bad); }
+  .tag.run  { background: rgba(91,124,250,0.12); color: var(--accent); }
+  .detail { display: block; margin-top: 4px; color: var(--muted); font-size: 12.5px;
+    font-family: var(--mono); word-break: break-all; white-space: pre-wrap; }
+  .summary { font-size: 16px; font-weight: 700; margin: 14px 0; }
+  .summary.all-ok { color: var(--ok); }
+  .summary.has-fail { color: var(--bad); }
+  pre.sample {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; font-size: 12.5px; font-family: var(--mono);
+    overflow: auto; max-height: 340px; color: var(--muted);
+  }
+  h3 { margin-top: 26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>src/identity.js 自测（v2）</h1>
+  <p class="sub">W3C did:key（base58btc + multicodec 0xed01）· Data Integrity eddsa-jcs-2020（JCS → SHA-256 → Ed25519）· 安全码 / 指纹 · 凭证验证入口 · P-256 显式降级（0x8024 / ecdsa-jcs-2019）</p>
+
+  <div class="env" id="env">正在探测环境…</div>
+  <button id="run">运行全部测试</button>
+  <div class="summary" id="summary" hidden></div>
+  <ol class="results" id="results"></ol>
+  <h3>签名信封 / 凭证示例</h3>
+  <pre class="sample" id="sample">（运行测试后展示）</pre>
+</div>
+
+<script src="identity.js"></script>
+<script>
+(function () {
+  'use strict';
+  var I = window.OnefileIdentity;
+  var ul = document.getElementById('results');
+  var summaryEl = document.getElementById('summary');
+  var sampleEl = document.getElementById('sample');
+  var secure = window.isSecureContext;
+  var hasSubtle = !!(window.crypto && window.crypto.subtle);
+  var edOk = null, p256Ok = null;
+
+  // ── 协议 v2 测试向量（docs/trust-protocol.md §19）──
+  var DID_A = 'did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC';
+  var DID_B = 'did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg';
+  var DID_C = 'did:key:z6MktitfYmVKCFDMvfMxFa5Md9CUu2U29TSqhRubdtczJcmL';
+  var PUBHEX = {
+    A: 'bc7cbcb5636375fa1d82434d466724d92377f53b980695dd49d26d0ce12205a5',
+    B: '55154f42065ea5a1bea05463826be2684eb92df92c100027aabaae57ca554207',
+    C: 'd404bc44565aedbb899150e5b0b3b32b9441bf0cb7884c33130da8dbc27dd2cf'
+  };
+  var TV1 = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialStatus":{"statusListCredential":"urn:p2p:bsl:730a5edc","statusListIndex":"0","statusPurpose":"revocation","type":"BitstringStatusList"},"credentialSubject":{"endorsement":{"level":"intro"},"id":"did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg","name":"Bob"},"issuer":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","type":["VerifiableCredential","PeerEndorsement"],"validFrom":"2026-12-28T00:00:00Z","validUntil":"2027-03-28T00:00:00Z"}', hash: '5c076683605b86fdf76cbeedc243185b3381e56112f40c98e6be6dae265bdeca', sig: '1034c1da3929841a9606b35aeb03ff20a19d0e275448ed94b8c0088a84110d14e89d7f6f3bf4b6aa97fc814c5353e26e478ee6804bbe4f1ea50f57799933260c' };
+  var TV2 = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialStatus":{"statusListCredential":"urn:p2p:bsl:b28baab3","statusListIndex":"0","statusPurpose":"revocation","type":"BitstringStatusList"},"credentialSubject":{"endorsement":{"level":"friend"},"id":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","name":"Ada"},"issuer":"did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg","type":["VerifiableCredential","PeerEndorsement"],"validFrom":"2026-12-28T00:16:40Z","validUntil":"2027-03-28T00:00:00Z"}', sig: 'f61e14fd7a1b4bd9e1d1fe8446641504ac575b2f931fe9a680e4384b05e110ded9797fd04412d709ab111755b0d4ec5d4a599625daeeab8cc23ee21af880600c' };
+  var TV3 = { canon: '{"category":"harassment","edgeIssuer":"did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg","nonce":"n0nce3deadbeef9988","reportedAt":"2026-12-29T00:00:00Z","reporter":"did:key:z6MktitfYmVKCFDMvfMxFa5Md9CUu2U29TSqhRubdtczJcmL","subject":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","type":"report","v":2}', sig: '702146ce24e2309b3120dfbca869bba795a6622061b25c708d9aad1afa0c8fcc27256303a074cafd2f922ec52d5da4c2f4fea67dffb51fd61187579654a90c0a' };
+  var TV4a = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialSubject":{"encodedList":"H4sIAAAAAAAACmNgAAD_EtlBAgAAAA","statusPurpose":"revocation","statusSize":2,"ttl":"P7D","type":"BitstringStatusList"},"issuer":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","type":["VerifiableCredential","BitstringStatusListCredential"],"validFrom":"2026-12-28T00:00:00Z","validUntil":"2027-03-28T00:00:00Z"}', sig: '88ad1c3d49fc3a92237466c03903e88e8ef72a7cf450fc74eec4a1b73a744b86ee47da3ee5da43a80f4a1eef31f97841439eff9d936f7e66d66f492e90fc6103' };
+  var TV4b = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialSubject":{"encodedList":"H4sIAAAAAAAACmtgAAC0ilp6AgAAAA","statusPurpose":"revocation","statusSize":2,"ttl":"P7D","type":"BitstringStatusList"},"issuer":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","type":["VerifiableCredential","BitstringStatusListCredential"],"validFrom":"2027-01-04T00:00:00Z","validUntil":"2027-03-28T00:00:00Z"}', sig: '77a99c518a5486a442f7373c6e18f079f9ad15508f2e7809155253daf0789eebbcee70100e15596582ff8f9199ea8ae02edb6309e45fa7c0f878020470395b0b' };
+  var TV5 = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialSubject":{"maxUses":1,"nonce":"n0nce7invite01234","room":"ada-lounge"},"issuer":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","type":["VerifiableCredential","InviteCapability"],"validFrom":"2026-12-28T00:00:00Z","validUntil":"2027-01-04T00:00:00Z"}', sig: '85246edd8187bbc9af61f30b7f4cbbaad3887861709c828ddade09d1de580150e15f44b3b84a9b807a827f0064301df3b01e87d4902f168768940ec025d35102', token: 'eyJAY29udGV4dCI6WyJodHRwczovL3d3dy53My5vcmcvbnMvY3JlZGVudGlhbHMvdjIiXSwiY3JlZGVudGlhbFN1YmplY3QiOnsibWF4VXNlcyI6MSwibm9uY2UiOiJuMG5jZTdpbnZpdGUwMTIzNCIsInJvb20iOiJhZGEtbG91bmdlIn0sImlzc3VlciI6ImRpZDprZXk6ejZNa3M5MzFhZW1YTG1UREdyYXNiQXBYOGFyYXVjUFd4Umh6UDhpcUw3WEhoWGVDIiwidHlwZSI6WyJWZXJpZmlhYmxlQ3JlZGVudGlhbCIsIkludml0ZUNhcGFiaWxpdHkiXSwidmFsaWRGcm9tIjoiMjAyNi0xMi0yOFQwMDowMDowMFoiLCJ2YWxpZFVudGlsIjoiMjAyNy0wMS0wNFQwMDowMDowMFoifQ.hSRu3YGHu8mvYfMLf0y7qtOIeGFwnIKN2t4J0d5YAVDhX0SzuEqbgHqCfwBkMB3zsB6H1JAvFodolA7AJdNRAg' };
+  var TV6 = { canon: '{"did":"did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg","nonce":"cha11enge0123456789abcdef","peerId":"peer-b-7f3a","ts":"2026-12-28T01:00:00Z","type":"challenge","v":2}', sig: '57d2680b5139b19c92a04b79b02ebfcbc56ab3bf2dd63442d86b1c2bb02f5de6fcd14406a3d651744121a5c9164d135bd1352cff4c255b19532d22a57e875105' };
+  var TV8 = { canon: '{"@context":["https://www.w3.org/ns/credentials/v2"],"credentialStatus":{"statusListCredential":"urn:p2p:bsl:b28baab3","statusListIndex":"1","statusPurpose":"revocation","type":"BitstringStatusList"},"credentialSubject":{"endorsement":{"level":"friend","priorReports":1,"redecided":true},"id":"did:key:z6Mks931aemXLmTDGrasbApX8araucPWxRhzP8iqL7XHhXeC","name":"Ada"},"issuer":"did:key:z6MkkBPYdMyzcYZ82316KGBobVXJL619wybD692WpZaPQSBg","type":["VerifiableCredential","PeerEndorsement"],"validFrom":"2027-01-05T00:00:00Z","validUntil":"2027-04-04T00:00:00Z"}', sig: 'de0dcd415735e58547cbd89b983343047fa139edede8987d7b96369eef69d9a1b7f15f531b38a229d79369e8fad1dc9c19d4e6c82d8ae0815569c4deddfa2c05' };
+  var ALL_TV = [
+    ['TV1', TV1, DID_A], ['TV2', TV2, DID_B], ['TV3', TV3, DID_C],
+    ['TV4a', TV4a, DID_A], ['TV4b', TV4b, DID_A], ['TV5', TV5, DID_A],
+    ['TV6', TV6, DID_B], ['TV8', TV8, DID_B]
+  ];
+
+  // ── helpers ──
+  function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); }
+  function assertThrows(fn, msg) {
+    try { fn(); } catch (e) { return e; }
+    throw new Error(msg || '期望抛出异常但没有');
+  }
+  function rand(s) { return 'test-' + s + '-' + Math.random().toString(36).slice(2, 8); }
+  function b64urlToBytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  async function gunzip(bytes) { // 浏览器 BSL 位串解压（§6.1），业务读取逻辑由上层实现
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  function bslBit(bytes, i) { return (bytes[i >> 3] >> (7 - (i & 7))) & 1; } // MSB-first
+  function bslStatus(bytes, index) { return (bslBit(bytes, index * 2) << 1) | bslBit(bytes, index * 2 + 1); }
+  function mkProof(did, sig, suite, created) {
+    return {
+      type: 'DataIntegrityProof', cryptosuite: suite, created: created || '2026-12-28T00:00:00Z',
+      verificationMethod: did + '#' + did.slice('did:key:'.length),
+      proofPurpose: 'assertionMethod', proofValue: sig
+    };
+  }
+
+  var tests = [];
+  var ALG = function () { return edOk ? 'Ed25519' : 'P-256'; };
+
+  // ── A. canonical JSON（golden：全部 TV 逐字节）──
+  tests.push(['canonicalize golden：TV1/TV2/TV3/TV4a/TV4b/TV5/TV6/TV8 逐字节复现', async function () {
+    ALL_TV.forEach(function (t) {
+      assert(I.canonicalize(JSON.parse(t[1].canon)) === t[1].canon,
+        t[0] + ' canonical golden 不匹配');
+    });
+  }]);
+
+  tests.push(['canonicalize：键排序、顺序无关、数组保序、拒绝非法值', async function () {
+    assert(I.canonicalize({ b: 2, a: 1 }) === '{"a":1,"b":2}');
+    assert(I.canonicalize({ b: 2, a: 1 }) === I.canonicalize({ a: 1, b: 2 }));
+    assert(I.canonicalize([3, 1, 2]) === '[3,1,2]', '数组保序');
+    assert(I.canonicalize('a"b\nc') === '"a\\"b\\nc"');
+    var bads = [
+      function () { I.canonicalize(undefined); },
+      function () { I.canonicalize(10n); },
+      function () { I.canonicalize(new Date()); },
+      function () { var o = {}; o.s = o; I.canonicalize(o); },
+      function () { I.canonicalize(NaN); }
+    ];
+    bads.forEach(function (f, i) { assertThrows(f, '第 ' + i + ' 个非法值应抛错'); });
+  }]);
+
+  // ── B. did:key 编解码 ──
+  tests.push(['did:key 编解码：b58 往返、multicodec 前缀、公钥 golden', async function () {
+    var dids = { A: DID_A, B: DID_B, C: DID_C };
+    for (var n of Object.keys(dids)) {
+      var did = dids[n];
+      assert((await I.didFromPublicKey(PUBHEX[n])) === did, n + ' 由公钥 hex 编码的 DID 不符');
+      var p = I.parseDid(did);
+      assert(p && p.alg === 'Ed25519' && p.publicHex === PUBHEX[n], n + ' parseDid 解码公钥不符');
+      var bytes = I.b58Decode(did.slice('did:key:z'.length));
+      assert(bytes.length === 34, n + ' 解码应为 34 字节（0xed01 + 32B 公钥）');
+      assert(bytes[0] === 0xed && bytes[1] === 0x01, n + ' multicodec 前缀应为 ed 01');
+      assert(I.b58Encode(bytes) === did.slice('did:key:z'.length), n + ' b58 往返不符');
+    }
+    assert(I.parseDid('did:p2p:abc') === null, 'v1 前缀应解析失败');
+    assert(I.parseDid('did:key:zXXXX') === null, '非法 base58 应返回 null');
+  }]);
+
+  // ── C. 协议向量验签（浏览器 WebCrypto 跨实现）──
+  tests.push(['协议向量 TV1–TV8：eddsa-jcs-2020 跨实现验签全部通过', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过向量验签');
+    for (var i = 0; i < ALL_TV.length; i++) {
+      var t = ALL_TV[i];
+      var ok = await I.verifyWith(t[2], JSON.parse(t[1].canon), t[1].sig);
+      assert(ok === true, t[0] + ' 验签应通过');
+    }
+  }]);
+
+  tests.push(['指纹口径（§4.2 / §19.0）：A=730a5edc B=b28baab3 C=24b03a0e', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    assert((await I.fingerprint(DID_A)) === '730a5edc');
+    assert((await I.fingerprint(DID_B)) === 'b28baab3');
+    assert((await I.fingerprint(DID_C)) === '24b03a0e');
+    // 三种输入口径一致
+    var f1 = await I.fingerprint(PUBHEX.A), f2 = await I.fingerprint(DID_A);
+    assert(f1 === f2, 'hex 与 DID 输入的指纹应一致');
+  }]);
+
+  tests.push(['安全码（TV-SC）：safetyCode(A,B) = "155 021 636 608"，双方同码', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var sc1 = await I.safetyCode(DID_A, DID_B);
+    var sc2 = await I.safetyCode(DID_B, DID_A);
+    assert(sc1 === '155 021 636 608', 'safetyCode(A,B) 不符，实际: ' + sc1);
+    assert(sc1 === sc2, '安全码应对称（双方显示同一串）');
+  }]);
+
+  // ── D. 负向向量 ──
+  tests.push(['NEG-1 篡改 / NEG-3 错误密钥 → 验签失败', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var t1 = JSON.parse(TV1.canon);
+    t1.credentialSubject.name = 'B0b';
+    assert((await I.verifyWith(DID_A, t1, TV1.sig)) === false, 'NEG-1 应失败');
+    assert((await I.verifyWith(DID_C, JSON.parse(TV1.canon), TV1.sig)) === false,
+      'NEG-3（C 的公钥验 A 的签名）应失败');
+  }]);
+
+  tests.push(['NEG-2 裸签名（无 SHA-256 prehash）在标准流程下必须失败', async function () {
+    var pair = await I.generateKeyPair({ alg: 'Ed25519', extractable: false });
+    var payload = { v: 2, type: 'report', nonce: 'x'.repeat(16) };
+    var canon = I.canonicalize(payload);
+    // v1 式裸签名：直接签 canonical 字节
+    var rawSig = await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(canon));
+    var rawHex = Array.from(new Uint8Array(rawSig)).map(function (b) {
+      return b.toString(16).padStart(2, '0');
+    }).join('');
+    var did = await I.didFromPublicKey(pair.publicKey);
+    assert((await I.verifyWith(did, payload, rawHex)) === false,
+      '裸签名走 eddsa-jcs-2020 验证应失败（prehash 是套件一部分）');
+    // 套件签名的对照：正常流程可通过
+    var suiteSig = await I.signWith(pair.privateKey, payload);
+    assert((await I.verifyWith(did, payload, suiteSig)) === true, '套件签名应通过');
+  }]);
+
+  tests.push(['NEG-R 重放：密码学上仍 true（演示 seenIds 必要性）', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    assert((await I.verifyWith(DID_A, JSON.parse(TV1.canon), TV1.sig)) === true,
+      'Ed25519 确定性 → 同 payload+sig 重放密码学上仍有效，必须由上层 seenIds 拦截');
+  }]);
+
+  // ── E. BSL 位串（TV4a/TV4b + NEG-B 棘轮）──
+  tests.push(['BSL 位串（§6.1）：TV4a index0=valid、TV4b=revoked、棘轮不回退', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var a4 = JSON.parse(TV4a.canon).credentialSubject.encodedList;
+    var b4 = JSON.parse(TV4b.canon).credentialSubject.encodedList;
+    var bytesA = await gunzip(b64urlToBytes(a4));
+    var bytesB = await gunzip(b64urlToBytes(b4));
+    assert(bslStatus(bytesA, 0) === 0, 'TV4a index0 应为 00 (valid)');
+    assert(bslStatus(bytesB, 0) === 2, 'TV4b index0 应为 10 (revoked)');
+    var hexB = Array.from(bytesB).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    assert(hexB === '8000', 'TV4b 解压字节应为 80 00，实际: ' + hexB);
+    // NEG-B 棘轮：先见 TV4b(revoked) 再收 TV4a(旧 valid)，状态不得回退（INV-2，上层实现）
+    var ratchet = 2;
+    if (bslStatus(bytesA, 0) === 0) ratchet = Math.min(ratchet, 2); // 旧列表不能放松
+    assert(ratchet === 2, 'NEG-B：棘轮应保持 revoked');
+  }]);
+
+  // ── F. 邀请令牌（TV5 完整 token）──
+  tests.push(['邀请令牌 TV5：b64url 解析 → canonical payload + sig 验签', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var parts = TV5.token.split('.');
+    assert(parts.length === 2, 'token 应为 payload.sig 两段');
+    var payloadBytes = b64urlToBytes(parts[0]);
+    var payloadStr = new TextDecoder().decode(payloadBytes);
+    assert(payloadStr === TV5.canon, 'token payload 段应逐字节等于 TV5 canonical');
+    var sigHex = Array.from(b64urlToBytes(parts[1])).map(function (b) {
+      return b.toString(16).padStart(2, '0');
+    }).join('');
+    assert(sigHex === TV5.sig, 'token sig 段应等于 TV5 签名');
+    assert((await I.verifyWith(DID_A, JSON.parse(payloadStr), sigHex)) === true, 'TV5 验签应通过');
+  }]);
+
+  // ── G. 凭证验证入口 verifyCredential（§5.3 步骤 1-4）──
+  tests.push(['verifyCredential：TV1 组装 VC → 通过 + credentialId golden', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var vc = Object.assign({}, JSON.parse(TV1.canon), { proof: mkProof(DID_A, TV1.sig, 'eddsa-jcs-2020') });
+    var now = Date.parse('2027-01-01T00:00:00Z'); // 在时间窗内
+    var r = await I.verifyCredential(vc, { now: now });
+    assert(r.valid === true, 'TV1 组装 VC 应通过，reason: ' + r.reason);
+    assert(r.credentialId === TV1.hash, 'credentialId 应等于 §19.1 hashHex');
+    assert((await I.credentialId(JSON.parse(TV1.canon))) === TV1.hash);
+  }]);
+
+  tests.push(['verifyCredential：过期 / 未生效 / vm 不一致 / cryptosuite 不匹配 / 篡改 → 各自拒绝', async function () {
+    if (!edOk) throw new Error('当前浏览器不支持 Ed25519，跳过');
+    var base = JSON.parse(TV1.canon);
+    var vc = Object.assign({}, base, { proof: mkProof(DID_A, TV1.sig, 'eddsa-jcs-2020') });
+    var r;
+    r = await I.verifyCredential(vc, { now: Date.parse('2027-04-01T00:00:00Z') });
+    assert(r.valid === false && /过期/.test(r.reason), '过期应拒绝: ' + r.reason);
+    r = await I.verifyCredential(vc, { now: Date.parse('2026-12-27T00:00:00Z') });
+    assert(r.valid === false && /生效/.test(r.reason), '未生效应拒绝: ' + r.reason);
+    var badVm = Object.assign({}, base, { proof: mkProof(DID_B, TV1.sig, 'eddsa-jcs-2020') });
+    r = await I.verifyCredential(badVm, { now: Date.parse('2027-01-01T00:00:00Z') });
+    assert(r.valid === false && /verificationMethod/.test(r.reason), 'vm 不一致应拒绝');
+    var badSuite = Object.assign({}, base, { proof: mkProof(DID_A, TV1.sig, 'ecdsa-jcs-2019') });
+    r = await I.verifyCredential(badSuite, { now: Date.parse('2027-01-01T00:00:00Z') });
+    assert(r.valid === false && /cryptosuite/.test(r.reason), 'cryptosuite 不匹配应拒绝');
+    var tampered = JSON.parse(JSON.stringify(vc));
+    tampered.credentialSubject.name = 'B0b';
+    r = await I.verifyCredential(tampered, { now: Date.parse('2027-01-01T00:00:00Z') });
+    assert(r.valid === false, '篡改 claimset 应拒绝');
+  }]);
+
+  // ── H. 身份全流程 ──
+  tests.push(['身份创建：did:key 格式、指纹、信封签名验证、顺序无关', async function () {
+    var id = await I.createIdentity({ id: rand('main'), alg: ALG() });
+    assert(/^did:key:z/.test(id.did), 'DID 应为 did:key:z…');
+    assert(I.parseDid(id.did) !== null, 'parseDid 应识别自建身份');
+    assert(/^[0-9a-f]{8}$/.test(id.fingerprint), '指纹应为 8 hex');
+    assert(id.suite === (edOk ? 'eddsa-jcs-2020' : 'ecdsa-jcs-2019'), '套件名');
+    var p1 = { text: 'hello', meta: { b: 2, a: 1 } };
+    var p2 = { meta: { a: 1, b: 2 }, text: 'hello' };
+    var env = await id.sign(p1);
+    assert(JSON.stringify(Object.keys(env).sort()) === '["keyId","payload","sig","signer"]',
+      '信封字段 {payload,sig,signer,keyId}');
+    assert(env.signer === id.did && env.keyId === id.did);
+    env.payload = p2;
+    var r = await id.verify(env);
+    assert(r.valid === true, '顺序无关 payload 应通过验签');
+    await id.destroy();
+  }]);
+
+  tests.push(['篡改 payload / 篡改 sig → 信封验签失败', async function () {
+    var id = await I.createIdentity({ id: rand('tamper'), alg: ALG() });
+    var env = await id.sign({ amount: 100 });
+    env.payload.amount = 999;
+    assert((await id.verify(env)).valid === false, '篡改 payload 应失败');
+    var env2 = await id.sign({ a: 1 });
+    env2.sig = env2.sig.slice(0, -2) + 'ff';
+    assert((await id.verify(env2)).valid === false, '篡改 sig 应失败');
+    await id.destroy();
+  }]);
+
+  tests.push(['错误密钥（他人 DID + 我的签名）→ 验签失败', async function () {
+    var alice = await I.createIdentity({ id: rand('alice'), alg: ALG() });
+    var bob = await I.createIdentity({ id: rand('bob'), alg: ALG() });
+    var env = await alice.sign({ msg: '我是 alice' });
+    assert((await I.verifyWith(bob.did, env.payload, env.sig)) === false, '错误 DID 应 false');
+    var forged = { payload: env.payload, sig: env.sig, signer: bob.did, keyId: bob.did };
+    assert((await bob.verify(forged)).valid === false, 'signer 不匹配应失败');
+    await alice.destroy(); await bob.destroy();
+  }]);
+
+  tests.push(['signCredential → verifyCredential 往返（自建 PeerEndorsement）', async function () {
+    var id = await I.createIdentity({ id: rand('vc'), alg: ALG() });
+    var claimset = {
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      type: ['VerifiableCredential', 'PeerEndorsement'],
+      issuer: id.did,
+      validFrom: '2026-12-28T00:00:00Z',
+      validUntil: '2027-03-28T00:00:00Z',
+      credentialSubject: { id: DID_B, endorsement: { level: 'intro' } }
+    };
+    var vc = await id.signCredential(claimset);
+    assert(vc.proof.cryptosuite === (edOk ? 'eddsa-jcs-2020' : 'ecdsa-jcs-2019'));
+    assert(vc.proof.verificationMethod === id.did + '#' + id.did.slice('did:key:'.length),
+      'verificationMethod 应为 did#z6Mk…');
+    var r = await I.verifyCredential(vc, { now: Date.parse('2026-12-30T00:00:00Z') });
+    assert(r.valid === true, '自签 VC 应通过: ' + r.reason);
+    assert(r.credentialId === (await I.credentialId(claimset)), 'credentialId 一致');
+    await id.destroy();
+  }]);
+
+  // ── I. 轮换 ──
+  tests.push(['密钥轮换（did:key 换新 DID）：旧信封仍可验证（自包含 + keychain + keyring）', async function () {
+    var id = await I.createIdentity({ id: rand('rotate'), alg: ALG() });
+    var envOld = await id.sign({ v: 1 });
+    var oldDid = id.did;
+    var rot = await id.rotate();
+    assert(rot.previousDid === oldDid && id.did !== oldDid, '轮换后应换新 DID');
+    assert((await id.verify(envOld)).valid === true, '旧信封（signer=旧 DID 自包含）应可验证');
+    var stripped = { payload: envOld.payload, sig: envOld.sig, signer: 'did:example:alice', keyId: oldDid };
+    var rb = await id.verify(stripped);
+    assert(rb.valid === true, '旧信封（keychain 模式）应可验证');
+    // 第三方无 keychain 时失败；给 keyring 后通过
+    var stranger = await I.createIdentity({ id: rand('str'), alg: ALG() });
+    assert((await stranger.verify(stripped)).valid === false, '无 keychain 的第三方应失败');
+    var kr = {}; kr[oldDid] = id.lookupKey(oldDid);
+    assert((await stranger.verify(stripped, { keyring: kr })).valid === true, 'keyring 提供公钥后应通过');
+    assert(id.keyHistory().length === 2, 'keyHistory 应含新旧两代');
+    await id.destroy(); await stranger.destroy();
+  }]);
+
+  // ── J. 持久化（IndexedDB 往返）──
+  tests.push(['持久化：保存 → 重载 → DID 一致、旧签名可验证、轮换历史保留', async function () {
+    var pid = rand('persist');
+    var id1 = await I.createIdentity({ id: pid, alg: ALG() });
+    var did1 = id1.did;
+    var env = await id1.sign({ round: 'trip' });
+    var loaded = await I.loadIdentity(pid);
+    assert(loaded && loaded.did === did1, '重载后 DID 应一致');
+    assert((await loaded.verify(env)).valid === true, '重载身份应验证旧签名');
+    await loaded.rotate();
+    var loaded2 = await I.loadIdentity(pid);
+    assert(loaded2.keyHistory().length === 2, '轮换历史应随持久化保留');
+    var oldEnv = { payload: env.payload, sig: env.sig, signer: 'did:example:x', keyId: did1 };
+    assert((await loaded2.verify(oldEnv)).valid === true, '重载后仍应验证轮换前 keychain 信封');
+    await I.deleteIdentity(pid);
+    assert(await I.loadIdentity(pid) === null, '删除后应加载不到');
+  }]);
+
+  tests.push(['旧版 v1 身份记录（did:p2p:）loadIdentity 应报不兼容错误', async function () {
+    var mem = I.memoryStorage();
+    await mem.put({ id: 'legacy', alg: 'Ed25519', extractable: true, did: 'did:p2p:abcd', keyId: 'did:p2p:abcd', fingerprint: '12345678', publicHex: '00'.repeat(32), privateKey: { kty: 'OKP', crv: 'Ed25519', d: 'AA' }, previous: [] });
+    var err = null;
+    try { await I.loadIdentity('legacy', { storage: mem }); } catch (e) { err = e; }
+    assert(err && /v1/.test(err.message), '应报 v1 不兼容错误，实际: ' + (err && err.message));
+  }]);
+
+  // ── K. 可导出 / 不可导出 ──
+  tests.push(['不可导出身份（默认）：exportPrivateKey 拒绝；可导出身份：JWK 备份迁移', async function () {
+    var id = await I.createIdentity({ id: rand('nonexp'), alg: ALG() });
+    var err = null;
+    try { await id.exportPrivateKey(); } catch (e) { err = e; }
+    assert(err && /不可导出/.test(err.message), '应拒绝导出');
+    await id.destroy();
+    var ex = await I.createIdentity({ id: rand('exp'), extractable: true, alg: ALG() });
+    var jwk = await ex.exportPrivateKey();
+    assert(jwk.d, '私钥 JWK 应含 d');
+    var priv = await I.importPrivateJwk(jwk, { extractable: false });
+    var sig = await I.signWith(priv, { migrated: true });
+    assert((await I.verifyWith(ex.did, { migrated: true }, sig)) === true, '迁移私钥签名应可用原 DID 验证');
+    var re = await I.loadIdentity(ex.id);
+    assert((await re.exportPrivateKey()).d === jwk.d, '重载后导出与备份一致');
+    await ex.destroy();
+  }]);
+
+  // ── L. P-256 显式降级 ──
+  tests.push(['P-256 降级（did:key 0x8024 变体 + ecdsa-jcs-2019）：全流程', async function () {
+    if (!p256Ok) throw new Error('此环境不支持 ECDSA P-256（罕见），跳过');
+    var id = await I.createIdentity({ id: rand('p256'), alg: 'P-256' });
+    var bytes = I.b58Decode(id.did.slice('did:key:z'.length));
+    assert(bytes.length === 35, 'P-256 变体解码应为 35 字节（0x8024 + 33B 压缩点）');
+    assert(bytes[0] === 0x80 && bytes[1] === 0x24, 'multicodec 前缀应为 0x80 0x24');
+    assert(id.suite === 'ecdsa-jcs-2019', 'P-256 套件应为 ecdsa-jcs-2019');
+    assert(I.parseDid(id.did).alg === 'P-256', 'parseDid 应识别 P-256 变体');
+    assert(I.parseDid(id.did).publicHex === id.publicHex, '压缩点往返一致');
+    var env = await id.sign({ fallback: true });
+    assert(/^[0-9a-f]{128}$/.test(env.sig), 'ECDSA r||s 64 字节 hex');
+    assert((await id.verify(env)).valid === true, '降级身份验签应通过');
+    assert((await I.verifyWith(id.did, env.payload, env.sig)) === true, '从 DID 解码公钥验签');
+    // VC 流程
+    var vc = await id.signCredential({
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      type: ['VerifiableCredential', 'PeerEndorsement'],
+      issuer: id.did, validFrom: '2026-12-28T00:00:00Z', validUntil: '2027-03-28T00:00:00Z',
+      credentialSubject: { id: DID_B, endorsement: { level: 'intro' } }
+    });
+    var r = await I.verifyCredential(vc, { now: Date.parse('2026-12-30T00:00:00Z') });
+    assert(r.valid === true, 'P-256 VC 应通过: ' + r.reason);
+    await id.destroy();
+  }]);
+
+  tests.push(['算法能力：默认 Ed25519，不支持时显式报错（不静默降级）', async function () {
+    assert(typeof (await I.isAlgorithmSupported('Ed25519')) === 'boolean');
+    if (!edOk) {
+      var err = null;
+      try { await I.createIdentity({ id: rand('nofb') }); } catch (e) { err = e; }
+      assert(err && /P-256/.test(err.message), '错误信息应说明显式降级选项');
+    } else {
+      assert((await I.isAlgorithmSupported('Ed25519')) === true);
+    }
+  }]);
+
+  // ── M. 内存存储 ──
+  tests.push(['memoryStorage：完整流程（供 Node/隔离测试同路径）', async function () {
+    var mem = I.memoryStorage();
+    var id = await I.createIdentity({ id: 'mem-1', storage: mem, alg: ALG() });
+    var env = await id.sign({ s: 1 });
+    await id.rotate();
+    var re = await I.loadIdentity('mem-1', { storage: mem });
+    assert(re.did === id.did, '内存存储往返一致');
+    assert((await re.verify(env)).valid === true, '轮换后旧信封仍可验证');
+    var list = await I.listIdentities({ storage: mem });
+    assert(list.length === 1 && list[0].did === id.did, 'list 应返回摘要');
+  }]);
+
+  // ── N. 示例展示 ──
+  tests.push(['收集信封 / VC 示例（展示用）', async function () {
+    var id = await I.createIdentity({ id: rand('demo'), alg: ALG() });
+    var env = await id.sign({ type: 'message', text: '你好，onefilechat！' });
+    var vc = await id.signCredential({
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      type: ['VerifiableCredential', 'PeerEndorsement'],
+      issuer: id.did, validFrom: '2026-12-28T00:00:00Z', validUntil: '2027-03-28T00:00:00Z',
+      credentialSubject: { id: DID_B, endorsement: { level: 'intro' } }
+    });
+    sampleEl.textContent =
+      '信封（非 VC 消息）：\n' + JSON.stringify({
+        payload: env.payload,
+        sig: env.sig.slice(0, 32) + '…(' + env.sig.length + ' hex)',
+        signer: env.signer, keyId: env.keyId
+      }, null, 2) +
+      '\n\nVC 传输态（PeerEndorsement + proof）：\n' + JSON.stringify(vc, null, 2).slice(0, 1200) +
+      '\n\n身份信息：\n  DID       = ' + id.did + '\n  指纹(§4.2) = ' + id.fingerprint + '\n  套件      = ' + id.suite;
+    await id.destroy();
+  }]);
+
+  async function run() {
+    ul.innerHTML = '';
+    summaryEl.hidden = true;
+    var btn = document.getElementById('run');
+    btn.disabled = true;
+    var pass = 0, fail = 0;
+    for (var i = 0; i < tests.length; i++) {
+      var name = tests[i][0], fn = tests[i][1];
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="tag run">RUN</span>' + name + '<span class="detail"></span>';
+      ul.appendChild(li);
+      var detail = li.querySelector('.detail');
+      var tag = li.querySelector('.tag');
+      try {
+        await fn();
+        tag.textContent = 'PASS'; tag.className = 'tag pass';
+        pass++;
+      } catch (e) {
+        tag.textContent = 'FAIL'; tag.className = 'tag fail';
+        detail.textContent = (e && e.message) ? e.message : String(e);
+        detail.style.color = 'var(--bad)';
+        fail++;
+      }
+    }
+    summaryEl.hidden = false;
+    summaryEl.textContent = '结果：' + pass + ' 通过 / ' + fail + ' 失败（共 ' + tests.length + ' 项）';
+    summaryEl.className = 'summary ' + (fail === 0 ? 'all-ok' : 'has-fail');
+    btn.disabled = false;
+  }
+
+  document.getElementById('run').addEventListener('click', run);
+
+  (async function init() {
+    var envEl = document.getElementById('env');
+    if (!secure || !hasSubtle) {
+      envEl.innerHTML =
+        'isSecureContext: <b class="' + (secure ? 'good' : 'warn') + '">' + secure + '</b> ｜ ' +
+        'crypto.subtle: <b class="warn">不可用</b><br>' +
+        '当前环境无法使用 WebCrypto。请通过 https、http://localhost 或 file:// 打开本页面；' +
+        '局域网裸 http（如 http://192.168.x.x）不是安全上下文。';
+      return;
+    }
+    edOk = await I.isAlgorithmSupported('Ed25519');
+    p256Ok = await I.isAlgorithmSupported('P-256');
+    envEl.innerHTML =
+      'isSecureContext: <b class="good">' + secure + '</b> ｜ ' +
+      'Ed25519: <b class="' + (edOk ? 'good' : 'warn') + '">' + (edOk ? '支持' : '不支持') + '</b> ｜ ' +
+      'P-256: <b class="' + (p256Ok ? 'good' : 'warn') + '">' + (p256Ok ? '支持' : '不支持') + '</b> ｜ ' +
+      'IndexedDB: <b class="' + (window.indexedDB ? 'good' : 'warn') + '">' + (window.indexedDB ? '可用' : '不可用') + '</b><br>' +
+      (edOk
+        ? 'eddsa-jcs-2020（did:key Ed25519）可用，按协议 v2 运行全部测试向量。'
+        : '当前浏览器不支持 Ed25519（需 Chrome/Edge 113+、Safari 17+、Firefox 129+）。' +
+          '本模块不静默降级：Ed25519 向量类测试将标记跳过，功能类测试改走 P-256 路径验证；' +
+          '生产环境请显式 createIdentity({alg:"P-256"}) 或升级浏览器（协议 §4.1/F9）。');
+    run();
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signature Kit · One File Chat</title>
+<meta name="theme-color" content="#eef3ff">
+<link rel="stylesheet" href="signature.css">
+<style>
+  /* Standalone showcase page — all styles here are scoped to .sg-* and demo-only. */
+  :root {
+    color-scheme: light;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --bg: #eef3ff;
+    --bg-2: #f9fbff;
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-strong: rgba(255, 255, 255, 0.92);
+    --panel-soft: rgba(255, 255, 255, 0.5);
+    --bubble-me: linear-gradient(135deg, #5b7cfa 0%, #8b5cf6 100%);
+    --bubble-me-text: #ffffff;
+    --bubble-them: rgba(255, 255, 255, 0.94);
+    --bubble-them-text: #1b2436;
+    --bubble-system: rgba(15, 23, 42, 0.06);
+    --system-text: #64748b;
+    --text: #172033;
+    --text-soft: #34425c;
+    --muted: #6b7890;
+    --input-bg: rgba(255, 255, 255, 0.78);
+    --border: rgba(23, 32, 51, 0.1);
+    --border-strong: rgba(23, 32, 51, 0.18);
+    --link: #3f63e8;
+    --accent: #5b7cfa;
+    --accent-2: #8b5cf6;
+    --radius: 18px;
+    --shadow: 0 24px 70px rgba(31, 45, 74, 0.16);
+    --shadow-soft: 0 4px 18px rgba(31, 45, 74, 0.08);
+    --blur: 18px;
+    --ring: 0 0 0 3px rgba(91, 124, 250, 0.22);
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0f1d;
+    --bg-2: #111a30;
+    --panel: rgba(19, 26, 45, 0.68);
+    --panel-strong: rgba(24, 32, 54, 0.92);
+    --panel-soft: rgba(255, 255, 255, 0.045);
+    --bubble-me: linear-gradient(135deg, #5b7cfa 0%, #8b5cf6 100%);
+    --bubble-me-text: #f7f9ff;
+    --bubble-them: rgba(35, 44, 68, 0.92);
+    --bubble-them-text: #e8edf7;
+    --bubble-system: rgba(255, 255, 255, 0.07);
+    --system-text: #9aa7bf;
+    --text: #e8edf7;
+    --text-soft: #c8d2e4;
+    --muted: #95a3bd;
+    --input-bg: rgba(10, 16, 32, 0.55);
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --link: #9db8ff;
+    --accent: #7c96ff;
+    --accent-2: #a78bfa;
+    --shadow: 0 28px 80px rgba(0, 0, 0, 0.5);
+    --shadow-soft: 0 4px 18px rgba(0, 0, 0, 0.25);
+    --ring: 0 0 0 3px rgba(124, 150, 255, 0.28);
+  }
+
+  * { box-sizing: border-box; }
+  html { min-height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font);
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 12% -8%, rgba(91, 124, 250, 0.2), transparent 60%),
+      radial-gradient(800px 520px at 92% 0%, rgba(139, 92, 246, 0.15), transparent 58%),
+      radial-gradient(700px 500px at 70% 100%, rgba(56, 189, 248, 0.1), transparent 60%),
+      linear-gradient(160deg, var(--bg-2), var(--bg));
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background 0.4s ease, color 0.3s ease;
+  }
+
+  [data-theme="dark"] body {
+    background:
+      radial-gradient(900px 600px at 12% -8%, rgba(91, 124, 250, 0.2), transparent 60%),
+      radial-gradient(800px 520px at 92% 0%, rgba(139, 92, 246, 0.16), transparent 58%),
+      radial-gradient(700px 500px at 70% 100%, rgba(14, 165, 233, 0.1), transparent 60%),
+      linear-gradient(160deg, var(--bg-2), var(--bg));
+  }
+
+  .sg-demo {
+    position: relative;
+    z-index: 1;
+    width: min(1320px, 100%);
+    margin: 0 auto;
+    padding: 26px clamp(16px, 3vw, 40px) 34px;
+  }
+
+  .sg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  .sg-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .sg-brand-mark {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  }
+
+  .sg-brand-mark svg { width: 22px; height: 22px; }
+
+  .sg-brand-copy { min-width: 0; }
+  .sg-brand-copy strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  .sg-brand-copy span {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+
+  .sg-top-actions { display: flex; align-items: center; gap: 10px; }
+
+  .sg-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-soft);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: var(--text-soft);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .sg-chip i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .sg-theme {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--panel);
+    color: var(--text-soft);
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+  .sg-theme:hover { transform: translateY(-1px); background: var(--panel-strong); border-color: var(--border-strong); }
+  .sg-theme:focus-visible { outline: none; box-shadow: var(--ring); }
+  .sg-theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .sg-theme .sg-moon { display: none; }
+  [data-theme="dark"] .sg-theme .sg-sun { display: none; }
+  [data-theme="dark"] .sg-theme .sg-moon { display: block; }
+
+  .sg-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(330px, 0.82fr);
+    gap: 22px;
+    align-items: stretch;
+  }
+
+  /* ---------------- Chat mockup ---------------- */
+  .sg-chat.signature-glass {
+    display: flex;
+    flex-direction: column;
+    min-height: 664px;
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  [data-theme="dark"] .sg-chat.signature-glass {
+    box-shadow: 0 30px 84px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .sg-chat-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 14px 17px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-strong), transparent);
+  }
+
+  .sg-room-avatar {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    color: #fff;
+    background:
+      radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.45), transparent 42%),
+      linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 32%, transparent);
+    font-size: 15px;
+  }
+
+  .sg-room-copy { flex: 1; min-width: 0; }
+  .sg-room-copy strong {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 720;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sg-room-copy span {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sg-status {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-soft);
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  #messages.sg-log {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 22px 22px 16px;
+    overflow: auto;
+  }
+
+  .sg-chat .msg-wrap { max-width: 80%; display: flex; flex-direction: column; margin-top: 2px; }
+  .sg-chat .msg-wrap.show-name { margin-top: 14px; }
+  .sg-chat .msg-wrap.me { align-self: flex-end; align-items: flex-end; }
+  .sg-chat .msg-wrap.them { align-self: flex-start; align-items: flex-start; }
+  .sg-chat .msg-wrap.sys { align-self: center; max-width: 92%; margin: 9px 0; }
+
+  .sg-chat .msg-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 5px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .sg-chat .msg-name::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--sender, var(--accent));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--sender, var(--accent)) 18%, transparent);
+  }
+
+  .sg-chat .msg {
+    width: fit-content;
+    max-width: 100%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 14px;
+    line-height: 1.55;
+    box-shadow: var(--shadow-soft);
+  }
+  .sg-chat .msg p { margin: 0; }
+  .sg-chat .msg code {
+    padding: 0.12em 0.36em;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.07);
+    font-size: 0.9em;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  [data-theme="dark"] .sg-chat .msg code { background: rgba(255, 255, 255, 0.1); }
+  .sg-chat .msg-wrap.them .msg code { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .sg-chat .msg-wrap.me .msg code { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+  .sg-chat .msg-wrap.them .msg {
+    background: var(--bubble-them);
+    color: var(--bubble-them-text);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 7px;
+  }
+  .sg-chat .msg-wrap.me .msg {
+    background: var(--bubble-me);
+    color: var(--bubble-me-text);
+    border: 1px solid transparent;
+    border-bottom-right-radius: 7px;
+  }
+  .sg-chat .msg-wrap.sys .msg {
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bubble-system);
+    color: var(--system-text);
+    box-shadow: none;
+    font-size: 11.5px;
+  }
+
+  .sg-typing-row {
+    align-self: flex-start;
+    margin-top: 13px;
+    padding-left: 2px;
+  }
+
+  .sg-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 12px 13px 14px;
+    border-top: 1px solid var(--border);
+    background: linear-gradient(0deg, var(--panel-strong), transparent);
+  }
+
+  .sg-attach {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: var(--panel-soft);
+    color: var(--text-soft);
+    cursor: default;
+  }
+  .sg-attach svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sg-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 110px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: var(--input-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    resize: none;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  }
+  .sg-input::placeholder { color: var(--muted); opacity: 0.82; }
+  .sg-input:focus { border-color: var(--accent); box-shadow: var(--ring); background: var(--panel-strong); }
+
+  #send {
+    height: 44px;
+    flex: 0 0 auto;
+    padding: 0 20px;
+    border: none;
+    border-radius: 15px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 34%, transparent);
+    transition: transform 0.18s ease, filter 0.2s ease, box-shadow 0.2s ease;
+  }
+  #send:hover {
+    filter: brightness(1.05);
+    transform: translateY(-1px);
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+  #send:active { transform: translateY(0) scale(0.985); }
+  #send:focus-visible { outline: none; box-shadow: var(--ring), 0 8px 20px color-mix(in srgb, var(--accent) 34%, transparent); }
+
+  /* ---------------- Kit column ---------------- */
+  .sg-kit {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    min-width: 0;
+  }
+
+  .sg-lead { padding: 4px 4px 6px; }
+  .sg-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .sg-eyebrow::before {
+    content: "";
+    width: 18px;
+    height: 1.5px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  }
+  .sg-lead h1 {
+    margin: 10px 0 8px;
+    font-size: clamp(28px, 3vw, 36px);
+    line-height: 1.04;
+    letter-spacing: -0.045em;
+    font-weight: 780;
+  }
+  .sg-lead h1 em {
+    font-style: normal;
+    background: linear-gradient(120deg, var(--accent), var(--accent-2) 62%, #38bdf8);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .sg-lead p {
+    margin: 0;
+    max-width: 42ch;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .sg-specs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .sg-spec.signature-glass {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-height: 142px;
+    padding: 14px 14px 12px;
+    border-radius: 21px;
+    box-shadow: 0 12px 32px rgba(31, 45, 74, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  [data-theme="dark"] .sg-spec.signature-glass {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .sg-spec-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sg-spec-index {
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(120deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .sg-spec-tag {
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-soft);
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .sg-spec h2 {
+    margin: 1px 0 0;
+    font-size: 14.5px;
+    line-height: 1.2;
+    font-weight: 720;
+    letter-spacing: -0.02em;
+  }
+  .sg-spec p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.52;
+    color: var(--muted);
+  }
+
+  .sg-states.signature-glass {
+    margin-top: auto;
+    padding: 13px 15px 14px;
+    border-radius: 21px;
+    box-shadow: 0 12px 32px rgba(31, 45, 74, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  [data-theme="dark"] .sg-states.signature-glass {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .sg-states-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-soft);
+  }
+  .sg-states-title span:last-child { color: var(--muted); font-weight: 500; letter-spacing: 0; }
+  .sg-state-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sg-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 4px;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .sg-foot {
+    margin-top: 22px;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .sg-foot b { color: var(--text-soft); font-weight: 650; }
+
+  @media (max-width: 1040px) {
+    .sg-grid { grid-template-columns: minmax(0, 1fr); }
+    .sg-kit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    .sg-lead { grid-column: 1 / -1; }
+    .sg-states.signature-glass { margin-top: 0; }
+  }
+
+  @media (max-width: 720px) {
+    .sg-demo { padding-top: 18px; }
+    .sg-chip { display: none; }
+    .sg-chat.signature-glass { min-height: 590px; border-radius: 24px; }
+    #messages.sg-log { padding: 18px 14px 14px; }
+    .sg-chat .msg-wrap { max-width: 90%; }
+    .sg-composer { padding: 10px 10px 12px; gap: 6px; }
+    .sg-attach { width: 40px; height: 40px; border-radius: 13px; }
+    .sg-input { min-height: 40px; padding: 10px 12px; font-size: 14px; border-radius: 13px; }
+    #send { height: 40px; padding: 0 15px; border-radius: 13px; }
+    .sg-kit { display: flex; }
+    .sg-specs { width: 100%; }
+    .sg-spec.signature-glass { min-height: 136px; }
+    .sg-state-row { flex-wrap: wrap; justify-content: flex-start; gap: 2px 12px; }
+  }
+
+  @media (max-width: 430px) {
+    .sg-specs { grid-template-columns: minmax(0, 1fr); }
+    .sg-spec.signature-glass { min-height: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+    }
+    .sg-theme, #send, body { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main class="sg-demo">
+  <header class="sg-top">
+    <div class="sg-brand">
+      <span class="sg-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.4l-1.9-5.6L4.5 10.9 10.1 9 12 3.5Z"/>
+          <path d="M18.5 16.5v3M17 18h3" opacity=".7"/>
+        </svg>
+      </span>
+      <div class="sg-brand-copy">
+        <strong>Signature Kit</strong>
+        <span>One File Chat · presentation layer</span>
+      </div>
+    </div>
+    <div class="sg-top-actions">
+      <span class="sg-chip"><i aria-hidden="true"></i>Zero dependencies · 4 modules</span>
+      <button id="sg-theme-toggle" class="sg-theme" type="button" aria-label="Switch to dark theme">
+        <svg class="sg-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="sg-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="sg-grid">
+    <section class="sg-chat signature-glass" aria-label="Chat preview">
+      <header class="sg-chat-head">
+        <span class="sg-room-avatar" aria-hidden="true">✦</span>
+        <div class="sg-room-copy">
+          <strong>Design Lounge</strong>
+          <span>peer-to-peer room · end-to-end</span>
+        </div>
+        <div id="status" class="sg-status" title="Online users">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">3 online</span>
+        </div>
+      </header>
+
+      <div id="messages" class="sg-log" role="log" aria-label="Sample conversation">
+        <div class="msg-wrap sys">
+          <div class="msg">Mira joined the room</div>
+        </div>
+
+        <div class="msg-wrap them show-name" style="--sender:#ec4899">
+          <div class="msg-name">Mira</div>
+          <div class="msg"><p>Morning! The new glass surfaces landed — soft blue-violet light, and nothing shouting for attention.</p></div>
+        </div>
+
+        <div class="msg-wrap them" style="--sender:#ec4899">
+          <div class="msg-name" style="display:none">Mira</div>
+          <div class="msg"><p>Hover one of these bubbles and watch the gloss sweep across.</p></div>
+        </div>
+
+        <div class="msg-wrap me">
+          <div class="msg-name" style="display:none">You</div>
+          <div class="msg"><p>That pointer highlight is lovely. It feels like frosted glass, not a template effect.</p></div>
+        </div>
+
+        <div class="msg-wrap them show-name" style="--sender:#0ea5e9">
+          <div class="msg-name">Noah</div>
+          <div class="msg"><p>The <code>Send</code> button pulls toward the pointer a few pixels, then settles. Quietly magnetic.</p></div>
+        </div>
+
+        <div class="msg-wrap me">
+          <div class="msg-name" style="display:none">You</div>
+          <div class="msg"><p>And every animation folds down to a calm static state under <code>prefers-reduced-motion</code>.</p></div>
+        </div>
+
+        <div class="msg-wrap sys">
+          <div class="msg">Messages travel peer-to-peer — no server in the middle</div>
+        </div>
+
+        <div class="sg-typing-row">
+          <div data-signature-typing data-label="Mira is typing"></div>
+        </div>
+      </div>
+
+      <div class="sg-composer">
+        <span class="sg-attach" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </span>
+        <textarea class="sg-input" rows="1" placeholder="Message..." aria-label="Sample message input"></textarea>
+        <button id="send" type="button" title="Move your pointer across me">Send</button>
+      </div>
+    </section>
+
+    <aside class="sg-kit" aria-label="Signature kit overview">
+      <div class="sg-lead">
+        <span class="sg-eyebrow">Signature kit · four modules</span>
+        <h1>Quietly <em>alive.</em></h1>
+        <p>An ambient glass layer for One File Chat — drifting light, gentle arrival, a breathing presence and one tasteful pull. Original, zero-dependency, and restrained by default.</p>
+      </div>
+
+      <div class="sg-specs">
+        <article class="sg-spec signature-glass">
+          <div class="sg-spec-top">
+            <span class="sg-spec-index">01</span>
+            <span class="sg-spec-tag">CSS only</span>
+          </div>
+          <h2>SignatureAura</h2>
+          <p>Slow-drifting gradient orbs, a soft aurora ribbon and fine grain behind every surface.</p>
+        </article>
+
+        <article class="sg-spec signature-glass">
+          <div class="sg-spec-top">
+            <span class="sg-spec-index">02</span>
+            <span class="sg-spec-tag">Glass motion</span>
+          </div>
+          <h2>SignatureBubble</h2>
+          <p>Fade-up arrivals, a hover gloss sweep and a pointer-tracked highlight under the text.</p>
+        </article>
+
+        <article class="sg-spec signature-glass">
+          <div class="sg-spec-top">
+            <span class="sg-spec-index">03</span>
+            <span class="sg-spec-tag">Live state</span>
+          </div>
+          <h2>SignaturePresence</h2>
+          <p>A breathing status beacon that reads the room, plus a glass typing pill with three dots.</p>
+        </article>
+
+        <article class="sg-spec signature-glass">
+          <div class="sg-spec-top">
+            <span class="sg-spec-index">04</span>
+            <span class="sg-spec-tag">Pointer-aware</span>
+          </div>
+          <h2>SignatureMagnetic</h2>
+          <p>A CTA that leans toward the cursor by a few pixels and springs back with a spotlight.</p>
+        </article>
+      </div>
+
+      <div class="sg-states signature-glass">
+        <div class="sg-states-title">
+          <span>Presence, across states</span>
+          <span>auto-synced with status text</span>
+        </div>
+        <div class="sg-state-row">
+          <span class="sg-state"><span class="signature-presence" data-signature-presence="online" aria-hidden="true"></span>Online</span>
+          <span class="sg-state"><span class="signature-presence" data-signature-presence="connecting" aria-hidden="true"></span>Connecting</span>
+          <span class="sg-state"><span class="signature-presence" data-signature-presence="away" aria-hidden="true"></span>Away</span>
+          <span class="sg-state"><span class="signature-presence" data-signature-presence="offline" aria-hidden="true"></span>Offline</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <p class="sg-foot"><b>Try it:</b> hover a bubble · move the Send button · toggle the theme · all motion respects <b>prefers-reduced-motion</b></p>
+</main>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var params = new URLSearchParams(location.search);
+    if (params.get('theme') === 'dark') root.dataset.theme = 'dark';
+    var toggle = document.getElementById('sg-theme-toggle');
+    function sync() {
+      var dark = root.dataset.theme === 'dark';
+      toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+      toggle.setAttribute('aria-pressed', String(dark));
+    }
+    toggle.addEventListener('click', function () {
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      sync();
+    });
+    sync();
+  })();
+</script>
+<script src="signature.js" defer></script>
+</body>
+</html>

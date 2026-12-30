@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Message tools smoke test</title>
+<link rel="stylesheet" href="message-tools.css">
+<style>
+  body { max-width: 720px; margin: 32px auto; padding: 0 16px; color: #263247; font: 15px/1.5 system-ui, sans-serif; }
+  #messages { height: 220px; overflow: auto; padding: 14px; border: 1px solid #dce2ec; border-radius: 14px; }
+  .msg-wrap { margin: 8px 0; }
+  .msg { padding: 10px 13px; border-radius: 13px; background: #f2f5fb; }
+  #result { margin-top: 16px; white-space: pre-wrap; }
+</style>
+<h1>Message tools smoke test</h1>
+<div id="toolbar"></div>
+<div id="messages">
+  <div class="msg-wrap"><div class="msg markdown-body">A small hello, with literal [brackets].</div></div>
+  <div class="msg-wrap"><div class="msg markdown-body">Another HELLO from the local history.</div></div>
+  <div class="msg-wrap"><div class="msg markdown-body">Search is limited to these visible messages.</div></div>
+</div>
+<div id="delivery"></div>
+<pre id="result">Running…</pre>
+<script src="message-tools.js"></script>
+<script>
+  (function () {
+    const out = document.querySelector('#result');
+    const checks = [];
+    function check(name, condition) {
+      checks.push((condition ? 'PASS ' : 'FAIL ') + name);
+      if (!condition) throw new Error(name);
+    }
+    try {
+      const search = MessageTools.createMessageSearch({ container: document.querySelector('#toolbar'), messages: document.querySelector('#messages') });
+      check('case-insensitive search finds both matches', search.search('hello') === 2);
+      check('matches are highlighted safely', document.querySelectorAll('#messages mark.mt-search-hit').length === 2);
+      check('literal bracket query works', search.search('[brackets]') === 1);
+      check('clearing removes highlight nodes', (search.clear(), document.querySelectorAll('#messages mark.mt-search-hit').length === 0));
+      let retried = '';
+      const feedback = MessageTools.createDeliveryFeedback({ container: document.querySelector('#delivery'), onRetry: id => { retried = id; } });
+      const item = feedback.add('m-1', { label: 'Message' });
+      check('new item begins sending', item.element.dataset.state === 'sending');
+      item.setState('failed', 'Network unavailable');
+      check('failure reveals retry action', item.element.dataset.state === 'failed' && !item.element.querySelector('button').hidden);
+      item.element.querySelector('button').click();
+      check('retry callback receives message id', retried === 'm-1');
+      item.setState('delivered');
+      check('delivered state updates label', item.element.dataset.state === 'delivered' && item.element.querySelector('.mt-delivery-status').textContent === 'Delivered');
+      out.textContent = checks.join('\n') + '\n\nAll smoke checks passed.';
+    } catch (error) {
+      out.textContent = checks.join('\n') + '\n\nSmoke test failed: ' + error.message;
+      out.style.color = '#b42318';
+      throw error;
+    }
+  })();
+</script>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>One File Chat</title>
+<meta name="description" content="个人定制模块演示：站点级配置、light/dark 主题、风格模板与桌面宠物偏好，实时预览。">
+<!--
+  个人定制模块演示页（dev/personalization-demo.html）
+  · 引入 ../src/personalization.css + ../src/personalization.js 即完成接入。
+  · 页面结构复刻 index.html 的顶栏 / 消息区 / 输入区，令牌同名，
+    因此设置面板里的每一项改动都会实时反映在本页。
+  · 宠物素材复用 nanonomad-characters/ 里的 SVG（cat / dog）。
+-->
+<link rel="stylesheet" href="../src/personalization.css">
+<style>
+  /* ---------- 演示页外壳（仅演示用；正式集成时由 index.html 提供布局） ---------- */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    font-family: var(--font);
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+    background:
+      radial-gradient(900px 600px at 12% -8%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+      radial-gradient(800px 520px at 92% 0%, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent 58%),
+      linear-gradient(160deg, var(--bg-2), var(--bg));
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 顶栏（玻璃面板） */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    -webkit-backdrop-filter: blur(var(--blur));
+    backdrop-filter: blur(var(--blur));
+    flex: 0 0 auto;
+  }
+  .brand-orb {
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    background-color: var(--panel-soft);
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--border);
+    flex: 0 0 auto;
+  }
+  .brand-col { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .brand { font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
+  .tagline {
+    font-size: 12px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 消息区：flex:1 + overflow，永不溢出 */
+  #messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px 18px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .msg-wrap { max-width: min(75%, 640px); display: flex; flex-direction: column; margin-top: 2px; }
+  .msg-wrap.me { align-self: flex-end; align-items: flex-end; }
+  .msg-wrap.them { align-self: flex-start; align-items: flex-start; }
+  .msg-wrap.sys { align-self: center; max-width: 90%; margin: 8px 0; }
+  .msg-name { margin: 0 0 4px 6px; font-size: 11px; color: var(--muted); }
+  .msg {
+    width: fit-content;
+    max-width: 100%;
+    padding: 9px 13px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    box-shadow: var(--shadow-soft);
+  }
+  .msg-wrap.them .msg {
+    background: var(--bubble-them);
+    color: var(--bubble-them-text);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 6px;
+  }
+  .msg-wrap.me .msg {
+    background: var(--bubble-me);
+    color: var(--bubble-me-text);
+    border-bottom-right-radius: 6px;
+  }
+  .msg-wrap.sys .msg {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bubble-system);
+    color: var(--system-text);
+    box-shadow: none;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  /* 输入区（玻璃面板） */
+  #bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--panel-strong);
+    -webkit-backdrop-filter: blur(var(--blur));
+    backdrop-filter: blur(var(--blur));
+  }
+  #bar textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    max-height: 120px;
+    padding: 11px 14px;
+    font-size: 16px;
+    line-height: 1.4;
+    font-family: var(--font);
+    resize: none;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    outline: none;
+    overflow-y: auto;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  #bar textarea:focus { border-color: var(--accent); box-shadow: var(--ring); }
+  #send {
+    height: 42px;
+    flex: 0 0 auto;
+    padding: 0 18px;
+    border: none;
+    border-radius: 13px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  /* 桌面宠物预览（复用 nanonomad-characters 的 SVG） */
+  #demo-pet {
+    position: fixed;
+    left: 14px;
+    bottom: 76px;
+    width: 60px;
+    pointer-events: none;
+    z-index: 5;
+  }
+  #demo-pet img {
+    width: 100%;
+    display: block;
+    animation: pet-bob 2.4s ease-in-out infinite;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .18));
+  }
+  @keyframes pet-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  @media (max-width: 640px) {
+    #messages { padding: 12px 10px 16px; }
+    .msg-wrap { max-width: 88%; }
+    .brand { font-size: 15px; }
+    .brand-orb { width: 36px; height: 36px; font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #demo-pet img { animation: none; } }
+</style>
+</head>
+<body>
+<header id="topbar">
+  <span class="brand-orb" data-pz="avatar" aria-hidden="true">💬</span>
+  <div class="brand-col">
+    <h1 class="brand" data-pz="title">One File Chat</h1>
+    <p class="tagline" data-pz="welcome">A tiny, serverless room for your people.</p>
+  </div>
+</header>
+
+<div id="messages" role="log" aria-live="polite"></div>
+
+<div id="bar">
+  <textarea id="msg" rows="1" placeholder="Message…（Enter 发送，Shift+Enter 换行）"></textarea>
+  <button id="send" type="button">Send</button>
+</div>
+
+<div id="demo-pet" hidden><img id="demo-pet-img" alt="桌面宠物预览"></div>
+
+<script src="../src/personalization.js"></script>
+<script>
+(function () {
+  var PZ = window.Personalization;
+  var msgs = document.getElementById('messages');
+  var input = document.getElementById('msg');
+  var petBox = document.getElementById('demo-pet');
+  var petImg = document.getElementById('demo-pet-img');
+  var PET_BASE = '../nanonomad-characters/';
+
+  function add(who, name, text) {
+    var w = document.createElement('div');
+    w.className = 'msg-wrap ' + who;
+    var b = document.createElement('div');
+    b.className = 'msg';
+    b.textContent = text;
+    if (who !== 'sys' && name) {
+      var n = document.createElement('div');
+      n.className = 'msg-name';
+      n.textContent = name;
+      w.appendChild(n);
+    }
+    w.appendChild(b);
+    msgs.appendChild(w);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function seed(cfg) {
+    msgs.innerHTML = '';
+    add('sys', '', '欢迎来到「' + cfg.siteName + '」 · ' + cfg.welcome);
+    add('them', 'Ada', '嗨！这里的站点名、主题、模板和宠物都能自己定制，试试右下角的 ✨ 按钮？');
+    add('me', '', '好可爱，我来调一套自己的风格。');
+  }
+
+  /* 宠物偏好实时生效（正式集成时由 NanoNomad 引擎接管） */
+  function updatePet(cfg) {
+    var pet = PZ.listPets().filter(function (p) { return p.id === cfg.pet.character; })[0];
+    if (cfg.pet.enabled && pet && pet.asset) {
+      petImg.src = PET_BASE + pet.asset;
+      petBox.hidden = false;
+    } else {
+      petBox.hidden = true;
+    }
+  }
+
+  /* 接入模块：挂载设置面板（面板内部所有改动都会实时预览到本页） */
+  PZ.mountPanel({ petAssetBase: PET_BASE });
+
+  var cfg = PZ.get();
+  seed(cfg);
+  updatePet(cfg);
+  PZ.subscribe(updatePet);
+
+  function send() {
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    add('me', '', text);
+    setTimeout(function () { add('them', 'Ada', '收到！配置已实时生效 🎉'); }, 700);
+  }
+  document.getElementById('send').addEventListener('click', send);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,21 +1,28 @@
-# NanoNomad character packs (vendored)
+# NanoNomad character assets
 
-Copied verbatim from the npm package `@nanonomad/characters@1.1.0` (`assets/` folder)
-and served from this folder so the single-file chat app can load them same-origin
-(no cross-origin fetch, no version drift with the CDN).
+This directory contains the character assets attributed by the existing
+project documentation to `@nanonomad/characters` **1.1.0**, under that
+package's `assets/` directory. The documented upstream path is:
 
-Source: https://cdn.jsdelivr.net/npm/@nanonomad/characters@1.1.0/assets/
+<https://cdn.jsdelivr.net/npm/@nanonomad/characters@1.1.0/assets/>
 
-| Path | Contents |
+`index.html` uses `default/` or `dog/` according to the selected pet. On HTTP(S)
+pages it probes the matching local directory first, then uses the pinned CDN
+asset directory if the local `character.json` is unavailable. It loads the
+selected pack's CSS from that base and retries the CSS from the CDN if needed.
+When opened with `file://`, the page skips the local asset probe and goes
+directly to the CDN because browsers block the sibling-file fetch. Thus the
+character data and CSS are not guaranteed to be served locally in every case.
+
+| Path | Contents / runtime use |
 | --- | --- |
-| `default/` | Cat pack: `character.json`, `default.css`, 6 pose SVGs |
-| `dog/` | Doggo pack: `character.json`, `dog.css`, 8 pose SVGs |
-| `pet.css` | Engine base stylesheet (copy kept for reference; the engine embeds its own) |
-| `registry.json` | Pack index (copy kept for reference) |
+| `default/` | Cat pack: `character.json`, `default.css`, and 6 pose SVGs; used by the runtime. |
+| `dog/` | Dog pack: `character.json`, `dog.css`, and 8 pose SVGs; used by the runtime. |
+| `pet.css` | Present as a copy; `index.html` does not load this file directly. |
+| `registry.json` | Present as a copy; `index.html` does not load this file directly. |
 
-These assets are licensed **GPL-2.0-or-later** (same as `@nanonomad/core`). The engine
-itself is loaded at runtime from the jsDelivr CDN and is not copied into `index.html`.
-If you redistribute this site, keep this notice and the upstream license intact.
-
-The runtime resolves this folder relative to `document.baseURI`, so it works both at
-a domain root and under a GitHub Pages project path (`/repo/`).
+The existing vendoring record identifies these character assets as **GPL-2.0-or-later**.
+Keep the upstream license and notices with redistributed copies. The project
+does not include upstream package metadata or a license file alongside these
+assets, so verify the source, exact provenance, and applicable license notice
+against the upstream package before relying on this record for distribution.

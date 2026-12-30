@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Room customizer smoke</title><link rel="stylesheet" href="room-customizer.css"></head>
+<body>
+  <main style="max-width:720px;margin:32px auto;padding:20px;font:16px system-ui">
+    <h1 id="room-title">Smoke room</h1><p id="room-subtitle">Original subtitle</p>
+    <button id="btn-room-customizer" type="button" class="rc-trigger">Room setup</button>
+    <div id="room-announcement-slot"></div>
+    <div data-room-module="pet">Pet module</div><div data-room-module="aura">Aura module</div>
+    <div data-room-module="emoji">Emoji module</div><div data-room-module="search">Search module</div><div data-room-module="file">File module</div>
+    <output id="result">Ready</output>
+  </main>
+  <script src="room-customizer.js"></script>
+  <script>
+    RoomCustomizer.init({ room: 'smoke', titleSelector: '#room-title', subtitleSelector: '#room-subtitle' });
+    RoomCustomizer.set({ title: 'Customized smoke room', subtitle: 'Per room override', announcement: 'Welcome to the smoke test', modules: { emoji: false }, compact: true });
+    var checks = [document.querySelector('#room-title').textContent === 'Customized smoke room',
+      document.querySelector('[data-room-module="emoji"]').hidden,
+      document.documentElement.classList.contains('rc-compact'),
+      !!document.querySelector('.rc-banner')];
+    if (checks.some(function (pass) { return !pass; })) throw new Error('Room customizer smoke failed');
+    document.querySelector('.rc-banner-toggle').click();
+    if (!document.querySelector('.rc-banner').classList.contains('is-collapsed')) throw new Error('Banner collapse failed');
+    var saved = JSON.parse(localStorage.getItem(RoomCustomizer.storageKey));
+    if (!saved.rooms.smoke || saved.rooms.smoke.title !== 'Customized smoke room') throw new Error('Persistence failed');
+    RoomCustomizer.reset('smoke');
+    if (RoomCustomizer.get('smoke').title !== '') throw new Error('Room reset failed');
+    document.querySelector('#result').textContent = 'PASS: room overrides, controls, persistence, and reset';
+  </script>
+</body>
+</html>

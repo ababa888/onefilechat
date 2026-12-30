@@ -2,3 +2,7 @@
 .DS_Store
 *.log
 *.bak
+
+# Local plans and screenshots
+.zcode/
+.screenshots/

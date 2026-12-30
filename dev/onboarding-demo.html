@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>One File Chat · 邀请与入站认证演示（onboarding.js）</title>
+<meta name="description" content="InviteCapability 邀请令牌/链接、挑战应答绑定、安全码带外核对、背书/吊销/advisory 数据通道交换与 Tier 0-2 实时状态演示。">
+<!--
+  邀请与入站认证模块演示页（dev/onboarding-demo.html）
+  · 引入 ../src/identity.js + ../src/trust.js + ../src/onboarding.js 即完成接入。
+  · 数据通道为可注入适配器：本页用 MockRoom 模拟 Trystero 房间（契约见
+    onboarding.js 模块头注释：myPeerId/joinRoom/send/on(join|leave|message)），
+    真实 Trystero 接入留给后续集成。
+  · 场景对齐 docs/trust-protocol.md v2：§12 邀请 / §13 挑战应答与安全码 /
+    §8 Tier 与能力表 / §10 举报 → ADVISORY → 重新认证（吊销/续签/暂缓）。
+  · 演示身份/信任图全部用内存存储（刷新页面即重置，无 IndexedDB 残留）。
+-->
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171c23; --panel-2: #1e242d; --border: #2a323d;
+    --text: #e7ecf1; --muted: #8b97a3; --accent: #4f8cff; --accent-2: #2fd4a7;
+    --warn: #f4b63f; --danger: #ef5f6b; --code: #c9d4e0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6; padding: 16px;
+  }
+  header { max-width: 1240px; margin: 0 auto 16px; }
+  header h1 { font-size: 20px; }
+  header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .grid {
+    max-width: 1240px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; min-width: 0;
+  }
+  .panel h2 { font-size: 15px; margin-bottom: 10px; }
+  .panel h2 .tag { font-size: 11px; color: var(--muted); font-weight: normal; margin-left: 6px; }
+  .identity { font-size: 12px; color: var(--muted); margin-bottom: 12px; overflow-wrap: anywhere; }
+  .identity b { color: var(--text); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
+  input, textarea {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    font-family: inherit;
+  }
+  textarea { min-height: 64px; font-family: ui-monospace, monospace; font-size: 11px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  button {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  .status-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; margin-top: 12px; font-size: 13px;
+  }
+  .status-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: 12px; border: 1px solid var(--border); background: var(--panel); white-space: nowrap;
+  }
+  .badge.tier0 { color: #aab; }
+  .badge.tier1 { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+  .badge.tier2 { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
+  .badge.verified { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
+  .badge.unverified { color: var(--muted); }
+  .safety-code {
+    font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: 2px;
+    color: var(--accent-2); background: var(--panel); border: 1px dashed var(--border);
+    border-radius: 8px; padding: 8px 12px; margin: 10px 0; text-align: center;
+  }
+  .safety-code small { display: block; font-size: 11px; color: var(--muted); letter-spacing: 0; }
+  ul.reasons { list-style: none; margin: 8px 0; }
+  ul.reasons li { font-size: 12px; color: var(--muted); padding-left: 14px; position: relative; }
+  ul.reasons li::before { content: "·"; position: absolute; left: 4px; }
+  table.caps { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+  table.caps td { border-top: 1px solid var(--border); padding: 4px 6px; color: var(--muted); }
+  table.caps td.v { color: var(--text); text-align: right; }
+  .advisory {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+    color: #ffb9bf; border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-top: 10px;
+  }
+  .redecide-box {
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
+    border-radius: 10px; padding: 12px; margin-top: 12px; font-size: 13px;
+  }
+  .redecide-box .row { margin-top: 8px; }
+  .redecide-box button.danger { background: var(--danger); }
+  .redecide-box button.ok { background: var(--accent-2); }
+  .invite-result { margin-top: 10px; font-size: 12px; }
+  .invite-result .box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; margin-top: 6px; overflow-wrap: anywhere; color: var(--code);
+    font-family: ui-monospace, monospace; font-size: 11px;
+  }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .steps { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .steps b { color: var(--text); }
+  #log {
+    max-height: 320px; overflow-y: auto; font-size: 11px;
+    font-family: ui-monospace, monospace;
+  }
+  #log .line { padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent); overflow-wrap: anywhere; }
+  #log .ts { color: var(--muted); margin-right: 6px; }
+  #log .wire { color: var(--accent); }
+  #log .event { color: var(--accent-2); }
+  #log .error { color: var(--danger); }
+  #log .sys { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>邀请与入站认证演示 · onefilechat v2</h1>
+  <p>站点主签名邀请（InviteCapability）→ 访客验证入房 → 挑战应答 + 安全码带外核对 → 背书/吊销/advisory 数据通道交换 → Tier 0-2 实时状态。数据通道为可注入适配器（本页 mock，真实 Trystero 留待集成）。</p>
+</header>
+
+<main class="grid">
+
+  <!-- ═══════════ 站点主 Ada ═══════════ -->
+  <section class="panel" id="panel-host">
+    <h2>站点主 Ada <span class="tag">onboarding host</span></h2>
+    <div class="identity" id="host-id"></div>
+    <div class="steps">① <b>生成邀请</b>（含站点 URL / 房间 / 有效期 / 可选介绍背书，输出 <code>#invite=…</code> 链接与纯令牌文本）</div>
+    <label>站点 URL</label>
+    <input id="f-site" value="https://ada.example/" spellcheck="false">
+    <label>房间</label>
+    <input id="f-room" value="ada-lounge" spellcheck="false">
+    <div class="row">
+      <div style="flex:1; min-width:110px">
+        <label>有效期（天，≤7）</label>
+        <input id="f-days" type="number" min="1" max="7" value="7">
+      </div>
+      <div style="flex:1; min-width:110px">
+        <label>maxUses</label>
+        <input id="f-uses" type="number" min="1" value="1">
+      </div>
+    </div>
+    <label>介绍背书（可选，写进邀请信封）</label>
+    <input id="f-intro" value="Ada 邀请你来看看我的小站" spellcheck="false">
+    <div class="row"><button id="btn-invite">生成邀请</button></div>
+    <div class="invite-result" id="invite-result" hidden>
+      <label>邀请链接（<code>#invite=…</code> 形式，含签名信封）</label>
+      <div class="box" id="out-link"></div>
+      <div class="row"><button class="ghost small" id="btn-copy-link">复制链接</button></div>
+      <label>纯令牌文本（InviteCapability payload.sig）</label>
+      <div class="box" id="out-token"></div>
+      <div class="row"><button class="ghost small" id="btn-copy-token">复制令牌</button></div>
+    </div>
+
+    <div class="status-card" id="host-status"><span style="color:var(--muted)">访客尚未进入房间</span></div>
+
+    <div class="steps" style="margin-top:12px">② 挑战应答完成后<b>核对安全码</b>（带外互念）；③ <b>背书访客</b>；④ 收到可信举报后弹出<b>重新认证</b>（吊销/续签/暂缓）</div>
+    <div class="row" id="host-actions">
+      <button id="btn-host-verify" disabled>✔ 核对完成（标记已验证）</button>
+      <button id="btn-endorse-intro" disabled>背书访客（intro）</button>
+      <button id="btn-endorse-friend" disabled>背书访客（friend）</button>
+      <button id="btn-revoke" class="ghost" disabled>吊销对访客的背书</button>
+    </div>
+
+    <div class="redecide-box" id="redecide-box" hidden>
+      <div id="redecide-text"></div>
+      <div class="row">
+        <button class="danger" id="btn-redecide-revoke">吊销</button>
+        <button class="ok" id="btn-redecide-continue">继续认证（redecide）</button>
+        <button class="ghost" id="btn-redecide-hold">暂缓</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 访客 Bob ═══════════ -->
+  <section class="panel" id="panel-guest">
+    <h2>访客 Bob <span class="tag">onboarding guest</span></h2>
+    <div class="identity" id="guest-id"></div>
+    <div class="steps">① 粘贴<b>邀请链接或纯令牌</b> → <b>打开邀请</b>（验证签名信封 + 令牌五步验证）→ <b>进入房间</b>出示令牌；② 自动完成挑战应答；③ 与站点主互念<b>安全码</b>后核对完成</div>
+    <textarea id="invite-input" placeholder="粘贴邀请链接（https://ada.example/#invite=…）或纯令牌文本" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="btn-fill" class="ghost">⤵ 填入刚生成的邀请</button>
+      <button id="btn-open">打开邀请</button>
+      <button id="btn-enter" disabled>进入房间</button>
+    </div>
+    <div class="invite-result" id="guest-invite-info" hidden></div>
+
+    <div class="status-card" id="guest-status"><span style="color:var(--muted)">尚未打开邀请</span></div>
+
+    <div class="row">
+      <button id="btn-guest-verify" disabled>✔ 核对完成（标记已验证）</button>
+      <button id="btn-guest-endorse" disabled>回签站点主（互认）</button>
+    </div>
+    <p class="hint">受邀且无凭证 = Tier 0 访客（消息折叠，可查看）；被背书后 Tier 1；互认 + 带外核对 → Tier 2。刷新页面重置全部演示状态。</p>
+  </section>
+
+  <!-- ═══════════ 第三方 Cara（R3） ═══════════ -->
+  <section class="panel" id="panel-cara">
+    <h2>第三方 Cara <span class="tag">R3 举报场景</span></h2>
+    <p class="steps">演示前提：Ada 已背书 Cara（intro）——本页初始化时自动完成，因此 Cara 的 report 是<b>可信举报</b>（reporter Tier ≥ 1，§10.2）。举报对 Ada 只产生 <b>ADVISORY 警示 + 强制重新认证弹窗</b>，不降访客 Tier（INV-4 声誉不越权）。</p>
+    <div class="row"><button id="btn-report">Cara 加入房间并举报 Bob（harassment）</button></div>
+    <p class="hint">触发后：Ada 面板弹出"重新认证"（吊销 = BSL 翻 bit + 广播；续签 = redecided 新凭证带 priorReports；暂缓 = 保持 ADVISORY）。Bob 侧凭证状态随之实时变化。</p>
+  </section>
+
+  <!-- ═══════════ 日志 ═══════════ -->
+  <section class="panel">
+    <h2>事件日志 <span class="tag">wire 消息 / 模块事件 / 错误</span></h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script src="../src/identity.js"></script>
+<script src="../src/trust.js"></script>
+<script src="../src/onboarding.js"></script>
+<script>
+'use strict';
+const I = window.OnefileIdentity, T = window.OnefileTrust, O = window.OnefileOnboarding;
+
+// ─── 日志 ───
+const logEl = document.getElementById('log');
+function log(kind, text) {
+  const line = document.createElement('div');
+  line.className = 'line ' + kind;
+  const ts = new Date().toTimeString().slice(0, 8);
+  line.innerHTML = '<span class="ts">' + ts + '</span>';
+  line.appendChild(document.createTextNode(text));
+  logEl.appendChild(line);
+  while (logEl.children.length > 250) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ─── mock 数据通道（Trystero 适配器契约的同页面实现）───
+function createMockRoom() {
+  const endpoints = [];
+  function makeEndpoint(name) {
+    const handlers = { join: [], leave: [], message: [] };
+    const ep = {
+      myPeerId: 'peer-' + name,
+      room: null,
+      joinRoom(room) {
+        ep.room = room;
+        log('sys', name + ' 加入房间 ' + room);
+        others().forEach((o) => fire(o, 'join', ep.myPeerId));
+        return Promise.resolve();
+      },
+      leaveRoom() {
+        others().forEach((o) => fire(o, 'leave', ep.myPeerId));
+        log('sys', name + ' 离开房间');
+        ep.room = null;
+        return Promise.resolve();
+      },
+      peerIds() { return others().map((o) => o.myPeerId); },
+      send(peerId, msg) {
+        const target = endpoints.find((e) => e.myPeerId === peerId && e.room === ep.room);
+        if (!target) return Promise.reject(new Error('目标 peer 不在线: ' + peerId));
+        deliver(ep, target, msg);
+        return Promise.resolve();
+      },
+      broadcast(msg) { others().forEach((o) => deliver(ep, o, msg)); return Promise.resolve(); },
+      on(ev, cb) {
+        handlers[ev].push(cb);
+        return () => { const i = handlers[ev].indexOf(cb); if (i >= 0) handlers[ev].splice(i, 1); };
+      }
+    };
+    function others() { return endpoints.filter((e) => e !== ep && e.room === ep.room); }
+    function fire(self, ev, arg) { self._handlers[ev].slice().forEach((cb) => cb(arg)); }
+    ep._handlers = handlers;
+    function deliver(from, to, msg) {
+      setTimeout(() => {
+        log('wire', from._name + ' → ' + to._name + '：{t:' + (msg && msg.t) + '}');
+        to._handlers.message.slice().forEach((cb) => cb({ from: from.myPeerId, data: msg }));
+      }, 30);
+    }
+    ep._name = name;
+    endpoints.push(ep);
+    return ep;
+  }
+  return { makeEndpoint };
+}
+
+// ─── 渲染工具 ───
+const CAP_NAMES = { text: '文字消息', file: '文件接收', pet: '宠物互动', sync: '历史同步', reachOut: '主动搭话', presence: '在线状态' };
+const CAP_LABELS = {
+  allow: '✅ 允许', confirm: '👆 收件方逐次放行', deny: '⛔ 拒绝', fold: '📂 陌生人折叠（可查看）',
+  off: '关闭', on: '开启', fingerprint: '指纹可见', 'fingerprint+safety-code': '指纹 + 安全码提示'
+};
+function tierBadge(tier, level) {
+  if (tier === null || tier === undefined) return '<span class="badge tier0">Tier —</span>';
+  const l = level ? ' (' + level + ')' : '';
+  return '<span class="badge tier' + tier + '">Tier ' + tier + l + '</span>';
+}
+function verifiedBadge(v) {
+  return v ? '<span class="badge verified">已验证（安全码带外核对）</span>'
+           : '<span class="badge unverified">未验证</span>';
+}
+const PHASES_ZH = { idle: '未开始', invited: '邀请已验证', joined: '已进入房间', 'challenge-ok': '挑战应答完成', verified: '已验证' };
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function capsTable(caps) {
+  let rows = '';
+  for (const k of Object.keys(CAP_NAMES)) {
+    rows += '<tr><td>' + CAP_NAMES[k] + '</td><td class="v">' + esc(CAP_LABELS[caps[k]] || caps[k]) + '</td></tr>';
+  }
+  return '<table class="caps">' + rows + '</table>';
+}
+function reasonsList(reasons) {
+  return '<ul class="reasons">' + (reasons || []).map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>';
+}
+function shortDid(did) { return did ? did.slice(0, 18) + '…' + did.slice(-6) : ''; }
+
+// ─── 全局演示状态 ───
+let host = null, guest = null, epA, epB, epC;
+let adaDid = null, bobDid = null, caraDid = null;
+let caraIdentity = null;
+let lastLink = null, lastToken = null;
+let hostState = null, guestState = null;
+let redecideSubject = null;
+
+// ─── 渲染：站点主面板 ───
+function renderHost() {
+  const box = document.getElementById('host-status');
+  if (!hostState || !hostState.peers.length) {
+    box.innerHTML = '<span style="color:var(--muted)">访客尚未进入房间</span>';
+    updateHostButtons(null);
+    return;
+  }
+  let html = '';
+  for (const p of hostState.peers) {
+    html += '<div class="status-head">'
+      + '<b>访客 Bob</b> <code style="font-size:11px;color:var(--muted)">' + esc(shortDid(p.did || p.peerId)) + (p.fingerprint ? ' #' + p.fingerprint : '') + '</code>'
+      + verifiedBadge(p.verified) + tierBadge(p.tier, p.level)
+      + (p.inviteAccepted ? '' : '<span class="badge unverified">邀请未出示</span>')
+      + '</div>';
+    if (p.safetyCode) {
+      html += '<div class="safety-code">' + esc(p.safetyCode) + '<small>pairwise 安全码（与访客界面显示一致，带外互念核对 §4.2）</small></div>';
+    }
+    html += reasonsList(p.reasons) + capsTable(p.capabilities);
+    if (p.advisoryCount > 0) {
+      html += '<div class="advisory">⚠ ' + p.advisoryCount + ' 位可信者举报（advisory，仅警示，不影响 Tier —— INV-4）</div>';
+    }
+  }
+  box.innerHTML = html;
+  updateHostButtons(hostState.peers[0]);
+}
+function updateHostButtons(p) {
+  const bound = !!(p && p.did);
+  document.getElementById('btn-host-verify').disabled = !bound || p.verified;
+  document.getElementById('btn-endorse-intro').disabled = !bound;
+  document.getElementById('btn-endorse-friend').disabled = !bound;
+  document.getElementById('btn-revoke').disabled = !bound;
+}
+
+// ─── 渲染：访客面板 ───
+function renderGuest() {
+  const box = document.getElementById('guest-status');
+  const info = document.getElementById('guest-invite-info');
+  if (!guestState || !guestState.invite) {
+    info.hidden = true;
+    updateGuestButtons();
+    return;
+  }
+  const inv = guestState.invite;
+  info.hidden = false;
+  info.innerHTML =
+    '<label>邀请详情（已验证）</label>'
+    + '<ul class="reasons">'
+    + '<li>站点：' + esc(inv.site || '（纯令牌，无信封字段）') + '</li>'
+    + '<li>房间：<b>' + esc(inv.room) + '</b> · 站点主：' + esc(shortDid(inv.hostDid)) + (guestState.hostFingerprint ? ' #' + guestState.hostFingerprint : '') + '</li>'
+    + '<li>有效期至：' + esc(inv.validUntilISO) + '（≤ 7 天，§12）</li>'
+    + '<li>介绍背书：' + esc(inv.intro || '（无）') + '</li>'
+    + '</ul>';
+
+  let html = '<div class="status-head">'
+    + '<b>状态</b>'
+    + '<span class="badge tier1">' + (PHASES_ZH[guestState.phase] || guestState.phase) + '</span>'
+    + verifiedBadge(guestState.verified)
+    + '</div>';
+  if (guestState.safetyCode) {
+    html += '<div class="safety-code">' + esc(guestState.safetyCode) + '<small>pairwise 安全码（与站点主界面显示一致，带外互念核对 §4.2）</small></div>';
+  }
+  const hv = guestState.hostView;
+  if (hv) {
+    html += '<div class="status-head" style="margin-top:8px"><b>站点主（Ada）</b> ' + tierBadge(hv.tier, hv.level) + '</div>';
+    html += reasonsList(hv.reasons) + capsTable(hv.capabilities);
+  }
+  const en = guestState.endorsement;
+  if (en) {
+    html += '<div class="status-head" style="margin-top:8px"><b>我收到的背书</b> '
+      + tierBadge(en.status === 'valid' ? 1 : 0, en.level) + '</div>';
+    html += '<ul class="reasons">'
+      + '<li>' + esc(shortDid(en.issuer)) + ' → 我 · ' + en.level + ' · 状态 ' + en.status
+      + ' · 至 ' + esc(en.validUntilISO) + '</li>'
+      + (en.redecided ? '<li>⚠ redecided（历史举报 ' + en.priorReports + ' 次，历史不可洗白 §10.3）</li>' : '')
+      + '</ul>';
+    if (en.status === 'revoked') {
+      html += '<div class="advisory">⛔ 该背书已被站点主吊销（BSL bit=10）—— 在本站回到 Tier 0 访客</div>';
+    }
+  } else {
+    html += '<p class="hint" style="margin-top:8px">尚未收到站点主背书（当前 Tier 0 访客）</p>';
+  }
+  if (guestState.advisoryCountAboutHost > 0) {
+    html += '<div class="advisory">⚠ ' + guestState.advisoryCountAboutHost + ' 位可信者举报了站点主（仅警示）</div>';
+  }
+  box.innerHTML = html;
+  updateGuestButtons();
+}
+function updateGuestButtons() {
+  const ph = guestState ? guestState.phase : 'idle';
+  document.getElementById('btn-enter').disabled = ph !== 'invited';
+  document.getElementById('btn-guest-verify').disabled = !(ph === 'challenge-ok') || guestState.verified;
+  document.getElementById('btn-guest-endorse').disabled = !(ph === 'challenge-ok' || ph === 'verified');
+}
+
+// ─── 事件 → 日志 / 重新认证弹窗 ───
+const HOST_EVENTS_ZH = {
+  'invite-issued': '生成邀请（令牌已签发）',
+  'invite-consumed': '邀请 nonce 已消费（防重放 §14.1）',
+  'invite-rejected': '邀请被拒绝',
+  'challenge-sent': '已下发挑战 nonce',
+  'peer-bound': 'DID↔peerId 绑定成功（INV-5）',
+  'peer-joined': 'peer 进入房间',
+  'peer-left': 'peer 离开房间',
+  'challenge-failed': '挑战应答验证失败',
+  'verified': '安全码核对完成（out-of-band）',
+  'credential-sent': '凭证已签发并送达',
+  'credential-received': '收到凭证',
+  'status-list-sent': '已广播 BSL 状态列表（半径 1）',
+  'status-list-received': '收到 BSL 状态列表',
+  'report-received': '收到 report',
+  'redecide-required': '⚠ 需要重新认证',
+  'redecided': '已续签（redecided 新凭证）',
+  'revoked': '已吊销（BSL 翻 bit）',
+  'held': '暂缓（保持 ADVISORY）',
+  'error': '错误'
+};
+function hostEvent(type, data) {
+  const zh = HOST_EVENTS_ZH[type] || type;
+  log(type === 'error' ? 'error' : 'event', '[Ada] ' + zh + (data && data.reason ? '：' + data.reason : ''));
+  if (type === 'redecide-required') {
+    redecideSubject = data.subject;
+    const box = document.getElementById('redecide-box');
+    box.hidden = false;
+    document.getElementById('redecide-text').innerHTML = '⚠ <b>' + data.advisoryCount + ' 位可信好友举报了 Bob</b>（你认证过的人）。请重新决定：' + esc(data.note || '');
+    log('event', '[Ada] 弹出重新认证对话框：[吊销] [继续认证] [暂缓]');
+  }
+}
+function guestEvent(type, data) {
+  const zh = {
+    'invite-opened': '邀请验证通过（信封签名 + 令牌五步验证）',
+    'entered-room': '已进入房间并出示令牌',
+    'challenge-ok': '挑战应答已签名回送',
+    'verified': '安全码核对完成（out-of-band）',
+    'credential-received': '收到凭证',
+    'credential-sent': '凭证已送达',
+    'status-list-received': '收到 BSL 状态列表（吊销状态实时更新）',
+    'report-received': '收到 report',
+    'host-left': '站点主离线'
+  }[type] || type;
+  log(type === 'error' ? 'error' : 'event', '[Bob] ' + zh + (data && data.reason ? '：' + data.reason : ''));
+}
+
+// ─── 初始化 ───
+(async function init() {
+  try {
+    const ada = await I.createIdentity({ id: 'ada-demo', storage: I.memoryStorage(), overwrite: true });
+    const bob = await I.createIdentity({ id: 'bob-demo', storage: I.memoryStorage(), overwrite: true });
+    const cara = await I.createIdentity({ id: 'cara-demo', storage: I.memoryStorage(), overwrite: true });
+    adaDid = ada.did; bobDid = bob.did; caraDid = cara.did;
+    caraIdentity = cara;
+
+    document.getElementById('host-id').innerHTML = 'Ada · <code>' + esc(ada.did) + '</code> · 指纹 <b>' + ada.fingerprint + '</b>';
+    document.getElementById('guest-id').innerHTML = 'Bob · <code>' + esc(bob.did) + '</code> · 指纹 <b>' + bob.fingerprint + '</b>';
+
+    const graphA = await T.createTrustGraph({ identity: ada, storage: T.memoryTrustStorage() });
+    const graphB = await T.createTrustGraph({ identity: bob, storage: T.memoryTrustStorage() });
+
+    const bus = createMockRoom();
+    epA = bus.makeEndpoint('Ada'); epB = bus.makeEndpoint('Bob'); epC = bus.makeEndpoint('Cara');
+
+    host = await O.createOnboardingHost({
+      identity: ada, graph: graphA, adapter: epA, room: 'ada-lounge',
+      onState: (s) => { hostState = s; renderHost(); },
+      onEvent: hostEvent
+    });
+    guest = await O.createOnboardingGuest({
+      identity: bob, graph: graphB, adapter: epB,
+      onState: (s) => { guestState = s; renderGuest(); },
+      onEvent: guestEvent
+    });
+
+    // 站点主在自己的房间里（真实 Trystero 双方都 joinRoom）
+    await epA.joinRoom('ada-lounge');
+
+    // 演示前提：Ada 背书 Cara（intro）→ Cara 的举报才是可信 report（§10.2）
+    await graphA.issueEndorsement(caraDid, { level: 'intro', name: 'Cara' });
+    log('sys', '演示前提：Ada 已背书 Cara（intro）—— Cara 的举报将按可信 report 处理');
+    log('sys', '初始化完成（内存存储，刷新页面重置）。建议步骤：生成邀请 → 填入访客 → 打开 → 进入房间 → 双方核对安全码 → 背书 → Cara 举报 → 重新认证');
+  } catch (e) {
+    log('error', '初始化失败：' + e.message);
+  }
+})();
+
+// ─── 站点主操作 ───
+document.getElementById('btn-invite').addEventListener('click', async () => {
+  if (!host) return;
+  const days = Math.min(7, Math.max(1, parseInt(document.getElementById('f-days').value, 10) || 7));
+  try {
+    const inv = await host.createInvite({
+      site: document.getElementById('f-site').value.trim(),
+      room: document.getElementById('f-room').value.trim(),
+      ttlDays: days,
+      maxUses: Math.max(1, parseInt(document.getElementById('f-uses').value, 10) || 1),
+      intro: document.getElementById('f-intro').value.trim() || null
+    });
+    lastLink = inv.link; lastToken = inv.token;
+    document.getElementById('invite-result').hidden = false;
+    document.getElementById('out-link').textContent = inv.link;
+    document.getElementById('out-token').textContent = inv.token;
+    log('sys', '邀请生成：房间 ' + inv.room + '，有效期至 ' + inv.validUntilISO + '（nonce ' + inv.nonce + '）');
+  } catch (e) { log('error', '生成邀请失败：' + e.message); }
+});
+document.getElementById('btn-copy-link').addEventListener('click', () => copyText(lastLink, '链接'));
+document.getElementById('btn-copy-token').addEventListener('click', () => copyText(lastToken, '令牌'));
+async function copyText(text, what) {
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); log('sys', what + '已复制到剪贴板'); }
+  catch (e) { log('error', '复制失败：' + e.message); }
+}
+
+document.getElementById('btn-host-verify').addEventListener('click', async () => {
+  const p = hostState && hostState.peers[0];
+  if (p && p.did) { await host.confirmGuest(p.did); }
+});
+document.getElementById('btn-endorse-intro').addEventListener('click', async () => {
+  const p = hostState && hostState.peers[0];
+  if (p && p.did) { await host.endorseGuest(p.did, { level: 'intro', name: 'Bob' }).catch((e) => log('error', e.message)); }
+});
+document.getElementById('btn-endorse-friend').addEventListener('click', async () => {
+  const p = hostState && hostState.peers[0];
+  if (p && p.did) { await host.endorseGuest(p.did, { level: 'friend', name: 'Bob' }).catch((e) => log('error', e.message)); }
+});
+document.getElementById('btn-revoke').addEventListener('click', async () => {
+  const p = hostState && hostState.peers[0];
+  if (p && p.did) { await host.revokeGuest(p.did).catch((e) => log('error', e.message)); }
+});
+
+// 重新认证三选择（§10.3）
+document.getElementById('btn-redecide-revoke').addEventListener('click', async () => {
+  if (redecideSubject) { await host.revokeGuest(redecideSubject).catch((e) => log('error', e.message)); hideRedecide(); }
+});
+document.getElementById('btn-redecide-continue').addEventListener('click', async () => {
+  if (redecideSubject) { await host.redecideGuest(redecideSubject).catch((e) => log('error', e.message)); hideRedecide(); }
+});
+document.getElementById('btn-redecide-hold').addEventListener('click', async () => {
+  if (redecideSubject) { await host.holdGuest(redecideSubject); hideRedecide(); }
+});
+function hideRedecide() { document.getElementById('redecide-box').hidden = true; redecideSubject = null; }
+
+// ─── 访客操作 ───
+document.getElementById('btn-fill').addEventListener('click', () => {
+  if (lastLink) document.getElementById('invite-input').value = lastLink;
+});
+document.getElementById('btn-open').addEventListener('click', async () => {
+  if (!guest) return;
+  const input = document.getElementById('invite-input').value.trim();
+  if (!input) { log('error', '请先粘贴邀请链接或纯令牌'); return; }
+  try {
+    const desc = await guest.openInvite(input);
+    log('sys', '邀请验证通过：房间 ' + desc.room + '，站点主 ' + shortDid(desc.hostDid) + ' #' + desc.hostFingerprint);
+  } catch (e) { log('error', '打开邀请失败：' + e.message); }
+});
+document.getElementById('btn-enter').addEventListener('click', async () => {
+  try { await guest.enter(); } catch (e) { log('error', '进入房间失败：' + e.message); }
+});
+document.getElementById('btn-guest-verify').addEventListener('click', async () => {
+  try { await guest.confirmHost(); } catch (e) { log('error', e.message); }
+});
+document.getElementById('btn-guest-endorse').addEventListener('click', async () => {
+  try { await guest.endorseHost({ level: 'friend' }); } catch (e) { log('error', '回签失败：' + e.message); }
+});
+
+// ─── Cara 举报（R3）───
+document.getElementById('btn-report').addEventListener('click', async () => {
+  if (!caraIdentity) { log('error', '初始化未完成'); return; }
+  try {
+    // Cara 的 report：subject=Bob（被举报者），edgeIssuer=Ada（依托 Ada 签发的背书，§10.2）
+    const rep = await T.issueReport(caraIdentity, {
+      subject: bobDid, edgeIssuer: adaDid, category: 'harassment'
+    });
+    await epC.joinRoom('ada-lounge');
+    await epC.broadcast({ v: 2, t: O.WIRE.REPORT, msg: rep.msg });
+    log('sys', 'Cara 已广播举报（subject=Bob, edgeIssuer=Ada, harassment）');
+    setTimeout(() => { epC.leaveRoom(); }, 800);
+  } catch (e) { log('error', '举报流程失败：' + e.message); }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,782 @@
+/* ==========================================================================
+ * One File Chat · Signature Components (p2p-signature)
+ * --------------------------------------------------------------------------
+ * Zero-dependency presentation layer. Every public class is namespaced with
+ * `signature-`; host tokens (--accent, --accent-2, --panel, --border, --font,
+ * --text, --muted, --radius, --shadow-soft) are read with safe fallbacks.
+ *
+ * Sections
+ *   01. Shared foundation / reduced-motion contract
+ *   02. SignatureAura      — drifting ambient aurora + film grain
+ *   03. SignatureBubble    — glass entry, hover sheen & pointer highlight
+ *   04. SignaturePresence  — breathing status light + typing indicator
+ *   05. SignatureMagnetic  — magnetic CTA with pointer spotlight
+ *
+ * Integration in index.html is intentionally two asset lines:
+ *   <link rel="stylesheet" href="src/components/signature/signature.css">
+ *   <script src="src/components/signature/signature.js" defer></script>
+ * ========================================================================== */
+
+/* ==========================================================================
+ * 01. SHARED FOUNDATION
+ * ========================================================================== */
+
+/* The aura lives at z-index:-1 inside the page's stacking context. :has()
+ * guarantees that context even on hosts that do not already isolate <body>. */
+body:has(> .signature-aura) {
+  isolation: isolate;
+}
+
+/* ==========================================================================
+ * 02. SIGNATURE AURA
+ * Fixed, pointer-transparent ambience that sits above the body background
+ * and below all page content. Pure CSS transforms — no rAF loop.
+ * ========================================================================== */
+.signature-aura {
+  --signature-aura-intensity: 1;
+  --signature-aura-tempo: 1;
+  --signature-aura-strength: 0.58;
+  --signature-aura-a: color-mix(in srgb, var(--accent, #5b7cfa) 56%, #ffffff);
+  --signature-aura-b: color-mix(in srgb, var(--accent-2, #8b5cf6) 52%, #ffffff);
+  --signature-aura-c: color-mix(in srgb, #38bdf8 46%, #ffffff);
+  --signature-aura-d: color-mix(in srgb, #e879f9 38%, #ffffff);
+  --signature-aura-ribbon: linear-gradient(
+    100deg,
+    transparent 4%,
+    color-mix(in srgb, var(--accent, #5b7cfa) 44%, transparent) 30%,
+    color-mix(in srgb, var(--accent-2, #8b5cf6) 48%, transparent) 52%,
+    color-mix(in srgb, #22d3ee 30%, transparent) 72%,
+    transparent 94%
+  );
+
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  opacity: calc(var(--signature-aura-strength) * var(--signature-aura-intensity));
+  transition: opacity 0.6s ease;
+}
+
+.signature-aura__orb,
+.signature-aura__ribbon,
+.signature-aura__grain {
+  position: absolute;
+  pointer-events: none;
+}
+
+.signature-aura__orb {
+  border-radius: 50%;
+  filter: blur(68px);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.signature-aura__orb--a {
+  top: -24vmax;
+  left: -14vmax;
+  width: 52vmax;
+  height: 52vmax;
+  background: radial-gradient(
+    circle at 46% 46%,
+    var(--signature-aura-a) 0%,
+    color-mix(in srgb, var(--signature-aura-a) 56%, transparent) 36%,
+    transparent 70%
+  );
+  animation: signature-aura-drift-a calc(32s * var(--signature-aura-tempo)) ease-in-out infinite alternate;
+}
+
+.signature-aura__orb--b {
+  top: -22vmax;
+  right: -16vmax;
+  width: 48vmax;
+  height: 48vmax;
+  background: radial-gradient(
+    circle at 52% 48%,
+    var(--signature-aura-b) 0%,
+    color-mix(in srgb, var(--signature-aura-b) 54%, transparent) 38%,
+    transparent 70%
+  );
+  animation: signature-aura-drift-b calc(38s * var(--signature-aura-tempo)) ease-in-out infinite alternate;
+}
+
+.signature-aura__orb--c {
+  bottom: -24vmax;
+  left: 24%;
+  width: 44vmax;
+  height: 44vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--signature-aura-c) 0%,
+    color-mix(in srgb, var(--signature-aura-d) 48%, transparent) 42%,
+    transparent 72%
+  );
+  animation: signature-aura-drift-c calc(42s * var(--signature-aura-tempo)) ease-in-out infinite alternate;
+}
+
+.signature-aura__ribbon {
+  top: -10vmax;
+  right: -22vmax;
+  width: 78vmax;
+  height: 22vmax;
+  border-radius: 50%;
+  background: var(--signature-aura-ribbon);
+  filter: blur(46px);
+  opacity: 0.58;
+  transform: rotate(-11deg);
+  will-change: transform, opacity;
+  animation: signature-aura-ribbon calc(36s * var(--signature-aura-tempo)) ease-in-out infinite alternate;
+}
+
+.signature-aura__grain {
+  inset: 0;
+  opacity: 0.055;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.58'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+[data-theme="dark"] .signature-aura {
+  --signature-aura-strength: 0.32;
+  --signature-aura-a: color-mix(in srgb, var(--accent, #7c96ff) 82%, #ffffff);
+  --signature-aura-b: color-mix(in srgb, var(--accent-2, #a78bfa) 78%, #ffffff);
+  --signature-aura-c: #38bdf8;
+  --signature-aura-d: #c084fc;
+  --signature-aura-ribbon: linear-gradient(
+    100deg,
+    transparent 4%,
+    color-mix(in srgb, var(--accent, #7c96ff) 58%, transparent) 30%,
+    color-mix(in srgb, var(--accent-2, #a78bfa) 62%, transparent) 52%,
+    color-mix(in srgb, #22d3ee 42%, transparent) 72%,
+    transparent 94%
+  );
+}
+
+[data-theme="dark"] .signature-aura__ribbon {
+  opacity: 0.46;
+}
+
+[data-theme="dark"] .signature-aura__grain {
+  opacity: 0.075;
+  mix-blend-mode: screen;
+}
+
+.signature-aura--paused .signature-aura__orb,
+.signature-aura--paused .signature-aura__ribbon {
+  animation-play-state: paused;
+}
+
+@keyframes signature-aura-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7vmax, 5vmax, 0) scale(1.1);
+  }
+}
+
+@keyframes signature-aura-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  to {
+    transform: translate3d(-6vmax, 7vmax, 0) scale(0.95);
+  }
+}
+
+@keyframes signature-aura-drift-c {
+  from {
+    transform: translate3d(-4vmax, 2vmax, 0) scale(0.98);
+  }
+  to {
+    transform: translate3d(6vmax, -5vmax, 0) scale(1.08);
+  }
+}
+
+@keyframes signature-aura-ribbon {
+  from {
+    transform: translate3d(-2vmax, -1vmax, 0) rotate(-11deg) scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: translate3d(3vmax, 4vmax, 0) rotate(-7deg) scale(1.06);
+    opacity: 0.72;
+  }
+}
+
+@media (max-width: 720px) {
+  .signature-aura__orb {
+    filter: blur(44px);
+  }
+
+  .signature-aura__ribbon {
+    filter: blur(34px);
+  }
+}
+
+/* ==========================================================================
+ * 03. SIGNATURE BUBBLE
+ * Apply .signature-bubble (+ --me / --them / --sys / --card) to a message or
+ * card. JS auto-enhances #messages .msg and observes new arrivals.
+ * Pseudo-elements live at z-index:-1 in an isolated stacking context so the
+ * sheen paints over the bubble's own background and *under* its text.
+ * ========================================================================== */
+.signature-bubble {
+  --signature-bubble-delay: 0ms;
+  --signature-bubble-enter-x: 0px;
+  --signature-bubble-lift: -2px;
+  --signature-bubble-glow-x: 50%;
+  --signature-bubble-glow-y: 18%;
+  --signature-bubble-spot: rgba(255, 255, 255, 0.36);
+  --signature-bubble-hover-shadow: 0 14px 34px rgba(31, 45, 74, 0.13), 0 2px 6px rgba(31, 45, 74, 0.05);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.34s ease,
+    border-color 0.34s ease;
+  animation: signature-bubble-in 0.56s cubic-bezier(0.22, 0.8, 0.24, 1) var(--signature-bubble-delay, 0ms) backwards;
+}
+
+.signature-bubble--me {
+  --signature-bubble-enter-x: 10px;
+}
+
+.signature-bubble--them {
+  --signature-bubble-enter-x: -10px;
+  --signature-bubble-spot: color-mix(in srgb, var(--accent, #5b7cfa) 24%, transparent);
+  --signature-bubble-hover-shadow: 0 14px 34px rgba(31, 45, 74, 0.13), 0 2px 6px rgba(31, 45, 74, 0.05);
+}
+
+.signature-bubble--card {
+  --signature-bubble-enter-x: 0px;
+  --signature-bubble-spot: color-mix(in srgb, var(--accent, #5b7cfa) 22%, transparent);
+}
+
+.signature-bubble--sys {
+  --signature-bubble-enter-x: 0px;
+  animation-duration: 0.42s;
+}
+
+.signature-bubble::before,
+.signature-bubble::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Sweeping gloss band (hidden off the left edge until hover). */
+.signature-bubble::before {
+  top: -35%;
+  bottom: -35%;
+  left: -20%;
+  width: 34%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 22%,
+    rgba(255, 255, 255, 0.52) 50%,
+    rgba(255, 255, 255, 0.08) 78%,
+    transparent 100%
+  );
+  opacity: 0.86;
+  transform: translate3d(-180%, 0, 0) rotate(16deg);
+}
+
+.signature-bubble--them::before,
+.signature-bubble--card::before {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 24%,
+    color-mix(in srgb, var(--accent, #5b7cfa) 18%, #ffffff) 50%,
+    rgba(255, 255, 255, 0.55) 76%,
+    transparent 100%
+  );
+  opacity: 0.74;
+}
+
+[data-theme="dark"] .signature-bubble--them::before,
+[data-theme="dark"] .signature-bubble--card::before {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.1) 78%,
+    transparent 100%
+  );
+  opacity: 0.7;
+}
+
+/* Pointer-tracked glass highlight; JS writes --signature-bubble-glow-x/y. */
+.signature-bubble::after {
+  inset: 0;
+  background: radial-gradient(
+    150px circle at var(--signature-bubble-glow-x, 50%) var(--signature-bubble-glow-y, 18%),
+    var(--signature-bubble-spot),
+    transparent 68%
+  );
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+
+.signature-bubble--me {
+  --signature-bubble-hover-shadow:
+    0 12px 28px color-mix(in srgb, var(--accent, #5b7cfa) 30%, transparent),
+    0 3px 9px rgba(31, 45, 74, 0.08);
+}
+
+[data-theme="dark"] .signature-bubble--them {
+  --signature-bubble-spot: rgba(255, 255, 255, 0.14);
+  --signature-bubble-hover-shadow: 0 14px 34px rgba(0, 0, 0, 0.36), 0 0 0 1px color-mix(in srgb, var(--accent, #7c96ff) 24%, transparent);
+}
+
+[data-theme="dark"] .signature-bubble--me {
+  --signature-bubble-hover-shadow:
+    0 14px 32px color-mix(in srgb, var(--accent, #7c96ff) 34%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.26);
+}
+
+.signature-bubble--sys::before,
+.signature-bubble--sys::after {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .signature-bubble:not(.signature-bubble--sys):hover::after {
+    opacity: 1;
+  }
+
+  .signature-bubble:not(.signature-bubble--sys):hover::before {
+    animation: signature-bubble-sheen 0.95s cubic-bezier(0.3, 0.6, 0.2, 1) both;
+  }
+
+  .signature-bubble:not(.signature-bubble--sys):hover {
+    transform: translate3d(0, var(--signature-bubble-lift, -2px), 0) scale(1.006);
+    box-shadow: var(--signature-bubble-hover-shadow);
+  }
+
+  .signature-bubble--them:hover,
+  .signature-bubble--card:hover {
+    border-color: color-mix(in srgb, var(--accent, #5b7cfa) 28%, var(--border, rgba(23, 32, 51, 0.1)));
+  }
+}
+
+@keyframes signature-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--signature-bubble-enter-x, 0px), 12px, 0) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes signature-bubble-sheen {
+  from {
+    transform: translate3d(-140%, 0, 0) rotate(16deg);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate3d(560%, 0, 0) rotate(16deg);
+    opacity: 0.9;
+  }
+}
+
+/* Optional glass surface helper for non-message cards. Combine with
+ * .signature-bubble for entry/hover motion, or use alone. */
+.signature-glass {
+  border: 1px solid color-mix(in srgb, var(--border, rgba(23, 32, 51, 0.1)) 76%, #ffffff);
+  border-radius: 22px;
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--panel-strong, rgba(255, 255, 255, 0.92)) 88%, transparent),
+      color-mix(in srgb, var(--panel, rgba(255, 255, 255, 0.72)) 64%, transparent)
+    );
+  box-shadow:
+    0 22px 54px rgba(31, 45, 74, 0.12),
+    0 2px 8px rgba(31, 45, 74, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+[data-theme="dark"] .signature-glass {
+  border-color: color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.1)) 82%, #ffffff);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ==========================================================================
+ * 04. SIGNATURE PRESENCE
+ * 4a. Breathing beacon for online/connecting/away/offline status.
+ * 4b. Glass typing indicator with three breathing dots.
+ * ========================================================================== */
+.signature-presence {
+  --signature-presence-color: #22c55e;
+  --signature-presence-color-2: #2dd4bf;
+
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  isolation: isolate;
+  background: radial-gradient(
+    circle at 32% 28%,
+    #f0fdf4 0%,
+    var(--signature-presence-color) 42%,
+    var(--signature-presence-color-2) 100%
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--signature-presence-color) 28%, transparent),
+    0 0 10px color-mix(in srgb, var(--signature-presence-color) 46%, transparent);
+}
+
+.signature-presence[data-signature-state="connecting"] {
+  --signature-presence-color: #f59e0b;
+  --signature-presence-color-2: #fbbf24;
+}
+
+.signature-presence[data-signature-state="away"] {
+  --signature-presence-color: #fb923c;
+  --signature-presence-color-2: #f472b6;
+}
+
+.signature-presence[data-signature-state="offline"] {
+  --signature-presence-color: #94a3b8;
+  --signature-presence-color-2: #64748b;
+}
+
+.signature-presence::before,
+.signature-presence::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.signature-presence::before {
+  inset: -3px;
+  border: 1px solid color-mix(in srgb, var(--signature-presence-color) 56%, transparent);
+  animation: signature-presence-ring 3.2s cubic-bezier(0.22, 0.7, 0.28, 1) infinite;
+}
+
+.signature-presence::after {
+  inset: -5px;
+  z-index: -1;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--signature-presence-color) 34%, transparent) 0%,
+    transparent 68%
+  );
+  animation: signature-presence-halo 3.2s ease-in-out infinite;
+}
+
+.signature-presence[data-signature-state="offline"]::before {
+  animation: none;
+  opacity: 0;
+}
+
+.signature-presence[data-signature-state="offline"]::after {
+  animation: none;
+  opacity: 0.42;
+  transform: scale(0.9);
+}
+
+@keyframes signature-presence-ring {
+  0% {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.68;
+  }
+  100% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+}
+
+@keyframes signature-presence-halo {
+  0%,
+  100% {
+    transform: scale(0.82);
+    opacity: 0.34;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.8;
+  }
+}
+
+/* Typing indicator */
+.signature-typing {
+  --signature-typing-dot-a: var(--accent, #5b7cfa);
+  --signature-typing-dot-b: var(--accent-2, #8b5cf6);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 14px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(23, 32, 51, 0.1)) 88%, #ffffff);
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--panel-strong, #ffffff) 88%, transparent),
+      color-mix(in srgb, var(--panel, #ffffff) 58%, transparent)
+    );
+  box-shadow:
+    0 10px 28px rgba(31, 45, 74, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  color: var(--text-soft, #34425c);
+  font: 500 12.5px/1.25 var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  letter-spacing: 0.01em;
+}
+
+.signature-typing--dots-only {
+  padding-right: 12px;
+}
+
+.signature-typing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.38) 48%, transparent 66%);
+  opacity: 0;
+  transform: translate3d(-140%, 0, 0);
+  animation: signature-typing-sheen 4.2s ease-in-out infinite;
+}
+
+[data-theme="dark"] .signature-typing {
+  border-color: color-mix(in srgb, var(--border, rgba(255, 255, 255, 0.1)) 85%, #ffffff);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--text-soft, #c8d2e4);
+}
+
+[data-theme="dark"] .signature-typing::after {
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.12) 48%, transparent 66%);
+}
+
+.signature-typing__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.signature-typing__dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--signature-typing-dot-a), var(--signature-typing-dot-b));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--signature-typing-dot-a) 42%, transparent);
+  opacity: 0.5;
+  animation: signature-typing-bounce 1.35s ease-in-out infinite;
+}
+
+.signature-typing__dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.signature-typing__dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.signature-typing__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes signature-typing-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translate3d(0, -3.5px, 0) scale(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes signature-typing-sheen {
+  0%,
+  58% {
+    transform: translate3d(-140%, 0, 0);
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.8;
+  }
+  86%,
+  100% {
+    transform: translate3d(140%, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+ * 05. SIGNATURE MAGNETIC
+ * Pointer-weighted CTA. JS moves the button via the independent `translate`
+ * property (leaving host `transform` hover states intact); CSS pseudo-element
+ * adds a soft spotlight that follows --signature-magnetic-x/y.
+ * ========================================================================== */
+.signature-magnetic {
+  --signature-magnetic-x: 50%;
+  --signature-magnetic-y: 50%;
+  --signature-magnetic-glow: rgba(255, 255, 255, 0.42);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.signature-magnetic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    78px circle at var(--signature-magnetic-x, 50%) var(--signature-magnetic-y, 50%),
+    var(--signature-magnetic-glow) 0%,
+    color-mix(in srgb, var(--signature-magnetic-glow) 38%, transparent) 42%,
+    transparent 72%
+  );
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .signature-magnetic:hover::after,
+  .signature-magnetic:focus-visible::after {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+ * 06. REDUCED MOTION — every component becomes a static, complete visual.
+ * Explicit rules keep the components accessible even without the host's
+ * global reduced-motion reset.
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .signature-aura {
+    transition: none;
+  }
+
+  .signature-aura__orb,
+  .signature-aura__ribbon {
+    animation: none !important;
+  }
+
+  .signature-aura__orb--a {
+    transform: translate3d(2vmax, 1vmax, 0) scale(1.03);
+  }
+
+  .signature-aura__orb--b {
+    transform: translate3d(-2vmax, 2vmax, 0) scale(1);
+  }
+
+  .signature-aura__orb--c {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  .signature-aura__ribbon {
+    transform: rotate(-9deg);
+    opacity: 0.56;
+  }
+
+  .signature-bubble {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .signature-bubble::before {
+    display: none;
+    animation: none !important;
+  }
+
+  .signature-bubble::after {
+    display: none;
+    transition: none !important;
+  }
+
+  .signature-bubble:not(.signature-bubble--sys):hover {
+    transform: none !important;
+  }
+
+  .signature-presence::before {
+    animation: none !important;
+    opacity: 0.34;
+    transform: scale(1);
+  }
+
+  .signature-presence::after {
+    animation: none !important;
+    opacity: 0.52;
+    transform: scale(1);
+  }
+
+  .signature-presence[data-signature-state="offline"]::before {
+    opacity: 0;
+  }
+
+  .signature-typing::after {
+    display: none;
+    animation: none !important;
+  }
+
+  .signature-typing__dot {
+    animation: none !important;
+    transform: none;
+    opacity: 0.5;
+  }
+
+  .signature-typing__dot:nth-child(2) {
+    opacity: 0.72;
+  }
+
+  .signature-typing__dot:nth-child(3) {
+    opacity: 0.92;
+  }
+
+  .signature-magnetic {
+    translate: none !important;
+  }
+
+  .signature-magnetic::after {
+    display: none;
+    transition: none !important;
+  }
+}

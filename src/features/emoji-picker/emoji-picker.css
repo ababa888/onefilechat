@@ -1,0 +1,270 @@
+/* ============================================================================
+ * One File Chat — Emoji Picker feature styles (standalone)
+ * Prefix: .ep-*   (no global selectors, no edits to host stylesheets)
+ * Colors come from host CSS variables so light/dark, room themes and
+ * Personalization templates are inherited automatically.
+ * ========================================================================== */
+
+/* ---------- Composer toggle button (matches #file-btn / #send metrics) ---------- */
+.ep-toggle {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 13px;
+  border: 1px solid var(--border, rgba(23, 32, 51, 0.1));
+  background: var(--panel-soft, rgba(255, 255, 255, 0.5));
+  color: var(--text-soft, #34425c);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.15s, color 0.2s;
+}
+.ep-toggle:hover {
+  background: var(--panel-strong, rgba(255, 255, 255, 0.92));
+  border-color: var(--border-strong, rgba(23, 32, 51, 0.18));
+  transform: translateY(-1px);
+}
+.ep-toggle[aria-expanded="true"] {
+  background: var(--panel-strong, rgba(255, 255, 255, 0.92));
+  border-color: var(--accent, #5b7cfa);
+  color: var(--accent, #5b7cfa);
+}
+.ep-toggle svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* ---------- Floating picker panel ---------- */
+.ep-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147482500;
+  display: flex;
+  flex-direction: column;
+  width: min(344px, calc(100vw - 16px));
+  max-height: min(420px, calc(100dvh - 110px));
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--border-strong, rgba(23, 32, 51, 0.18));
+  background: var(--panel-strong, rgba(255, 255, 255, 0.94));
+  color: var(--text, #172033);
+  box-shadow: var(--shadow, 0 24px 70px rgba(31, 45, 74, 0.18));
+  backdrop-filter: blur(var(--blur, 18px)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--blur, 18px)) saturate(140%);
+  font-family: var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  text-align: left;
+  animation: ep-pop 0.14s ease-out;
+  transform-origin: bottom left;
+}
+.ep-panel[hidden] { display: none; }
+.ep-panel *,
+.ep-panel *::before,
+.ep-panel *::after { box-sizing: border-box; }
+[data-theme="dark"] .ep-panel {
+  background: var(--panel-strong, rgba(24, 32, 54, 0.94));
+  color: var(--text, #e8edf7);
+}
+
+/* ---------- Head: search + close ---------- */
+.ep-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 6px;
+  flex: 0 0 auto;
+}
+.ep-panel .ep-search {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 34px;
+  padding: 6px 11px;
+  font-size: 13px;
+  line-height: 1.2;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(23, 32, 51, 0.1));
+  background: var(--input-bg, var(--panel-soft, rgba(255, 255, 255, 0.6)));
+  color: var(--text, #172033);
+  outline: none;
+  box-shadow: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.ep-panel .ep-search::placeholder {
+  color: var(--muted, #6b7890);
+  opacity: 0.82;
+}
+.ep-panel .ep-search:focus {
+  border-color: var(--accent, #5b7cfa);
+  box-shadow: var(--ring, 0 0 0 3px rgba(91, 124, 250, 0.22));
+  background: var(--panel-strong, #fff);
+}
+.ep-panel .ep-close {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, #6b7890);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.ep-panel .ep-close:hover {
+  background: var(--panel-soft, rgba(15, 23, 42, 0.06));
+  color: var(--text, #172033);
+}
+.ep-panel .ep-close svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ---------- Category tabs ---------- */
+.ep-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px 6px;
+  flex: 0 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border, rgba(23, 32, 51, 0.1));
+}
+.ep-tabs::-webkit-scrollbar { display: none; }
+.ep-tab {
+  flex: 1 0 auto;
+  min-width: 34px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, #6b7890);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.ep-tab:hover {
+  background: var(--panel-soft, rgba(15, 23, 42, 0.05));
+  color: var(--text, #172033);
+}
+.ep-tab.ep-tab-on {
+  background: color-mix(in srgb, var(--accent, #5b7cfa) 14%, transparent);
+  color: var(--accent, #5b7cfa);
+  font-weight: 650;
+}
+
+/* ---------- Emoji grid ---------- */
+.ep-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 8px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong, rgba(23, 32, 51, 0.18)) transparent;
+}
+.ep-body::-webkit-scrollbar { width: 8px; }
+.ep-body::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--border-strong, rgba(23, 32, 51, 0.18));
+  background-clip: padding-box;
+}
+.ep-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+.ep-emoji {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.12s;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ep-emoji:hover {
+  background: var(--panel-soft, rgba(15, 23, 42, 0.06));
+  transform: scale(1.12);
+}
+.ep-emoji:active { transform: scale(0.95); }
+.ep-emoji:focus-visible {
+  outline: 2px solid var(--accent, #5b7cfa);
+  outline-offset: -2px;
+  background: var(--panel-soft, rgba(15, 23, 42, 0.06));
+}
+.ep-empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted, #6b7890);
+}
+
+/* ---------- Footer ---------- */
+.ep-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 4px 12px 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted, #6b7890);
+}
+.ep-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ep-hint { flex: 0 0 auto; opacity: 0.8; }
+
+@keyframes ep-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 720px) {
+  .ep-toggle { width: 40px; height: 40px; border-radius: 12px; }
+  .ep-toggle svg { width: 19px; height: 19px; }
+  .ep-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .ep-emoji { font-size: 23px; min-height: 40px; }
+  .ep-hint { display: none; }
+  .ep-panel { max-height: min(440px, calc(100dvh - 150px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-panel { animation: none; }
+}
