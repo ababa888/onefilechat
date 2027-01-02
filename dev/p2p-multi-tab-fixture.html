@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>P2P multi-tab smoke fixture</title>
+<link rel="stylesheet" href="/src/features/host-copilot/host-copilot.css">
+<main><div id="host-target-bar"></div><div id="host-copilot-slot"></div><pre id="fixture-state"></pre></main>
+<script src="/src/features/host-copilot/p2p-routing.js"></script>
+<script src="/src/features/host-copilot/host-copilot.js"></script>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search), role = q.get('role'), peerId = q.get('peerId') || '';
+  const context = { template: q.get('template') || '', group: q.get('group') || '', visibility: q.get('visibility') || '' };
+  const state = { role, peerId, context, visible: [], sent: [], replies: [], events: [] };
+  const bc = new BroadcastChannel('p2p-multi-tab-smoke');
+  window.__fixture = state;
+  function receive(data) {
+    if (role === 'host' && data.kind === 'reply') {
+      const reply = { peerId: data.peerId, name: data.name, group: data.group, template: data.template, text: data.text, ts: Date.now() };
+      state.replies.push(reply); state.events.push({ kind: 'reply', peerId: reply.peerId });
+      HostCopilot.recordReply(reply);
+      return;
+    }
+    if (role !== 'host' && data.kind === 'message') {
+      const allowed = P2PRouting.canDisplay(data.message, { peerId, isHostPeer: data.fromRole === 'host', context });
+      if (allowed) state.visible.push(data.message.t);
+    }
+  }
+  bc.onmessage = event => receive(event.data);
+  if (role === 'host') {
+    const visitors = [
+      { id: 'guest-game', peerId: 'guest-game', name: 'Game guest', group: '游戏组', avatar: '🎮' },
+      { id: 'guest-meal', peerId: 'guest-meal', name: 'Meal guest', group: '约饭组', avatar: '🍲' }
+    ];
+    const bridge = {
+      getOnlinePeers: () => visitors.map(v => ({ peerId: v.id, name: v.name, group: v.group })),
+      getRecentReplies: () => state.replies.slice(),
+      onGuestReply: callback => { state.replyCallback = callback; return () => { state.replyCallback = null; }; },
+      sendToPeers: (targets, text) => {
+        const sends = targets.map(target => {
+          const peer = visitors.find(v => v.id === target); if (!peer) return false;
+          const message = P2PRouting.targetedEnvelope({ n: 'Host', t: text, ts: Date.now() }, { template: peer.group === '游戏组' ? 'game' : 'meal', group: peer.group, visibility: 'host-only' }, peer.id);
+          state.sent.push({ target: peer.id, message });
+          bc.postMessage({ kind: 'message', fromRole: 'host', message }); return true;
+        });
+        return Promise.resolve(sends);
+      }
+    };
+    window.__p2pHostBridge = bridge;
+    HostCopilot.init({ visitors, bridge, onSend: ({ targets, text }) => bridge.sendToPeers(targets, text) });
+  } else {
+    window.__replyToHost = text => bc.postMessage({ kind: 'reply', peerId, name: peerId === 'guest-game' ? 'Game guest' : 'Meal guest', group: context.group, template: context.template, text });
+    window.__sendPeerMessage = text => bc.postMessage({ kind: 'message', fromRole: 'guest', message: { n: peerId, t: text, ts: Date.now() } });
+  }
+  document.querySelector('#fixture-state').textContent = JSON.stringify({ role, peerId, context });
+})();
+</script></html>

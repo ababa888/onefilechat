@@ -121,6 +121,21 @@ check('message-tools assets and minimal homepage wiring exist once', () => {
   assert.ok(html.includes('MessageTools.createDeliveryFeedback') && html.includes('pendingMessageRetries'), 'delivery feedback wiring missing');
 });
 
+check('host-copilot assets and homepage wiring exist once', () => {
+  for (const file of ['src/features/host-copilot/host-copilot.js', 'src/features/host-copilot/host-copilot.css', 'src/features/host-copilot/p2p-routing.js', 'src/features/host-copilot/README.md', 'src/features/host-copilot/smoke.html', 'dev/p2p-multi-tab-smoke.mjs', 'dev/p2p-multi-tab-fixture.html', 'docs/host-copilot-design.md']) assert.ok(existsSync(path.join(root, ...file.split('/'))), `missing ${file}`);
+  assert.equal(count(html, /src\/features\/host-copilot\/host-copilot\.js/g), 1);
+  assert.equal(count(html, /src\/features\/host-copilot\/host-copilot\.css/g), 1);
+  for (const id of ['btn-host-copilot', 'host-target-bar', 'host-copilot-slot']) assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  assert.match(html, /api\.init\([\s\S]*?bridge, visitors:/, 'HostCopilot must receive the host bridge and online visitors');
+  assert.match(html, /getRecentReplies:\s*filter\s*=>/, 'host reply reader bridge missing');
+  assert.match(html, /onGuestReply:\s*cb\s*=>/, 'live guest reply subscription bridge missing');
+  assert.match(html, /HostCopilot\.recordReply\(\{ \.\.\.reply \}\)/, 'incoming replies must reach HostCopilot');
+  assert.match(html, /bridge\.sendToPeers\(targets, text\)/, 'targeted send bridge missing');
+  assert.match(html, /P2PRouting\.canDisplay\(d,/, 'incoming messages must pass the shared isolation gate');
+  assert.match(html, /P2PRouting\.targetedEnvelope\(payload, hostInvite, id\)/, 'targeted messages must carry the selected peer context');
+  const copilot = readFileSync(path.join(root, 'src/features/host-copilot/host-copilot.js'), 'utf8');
+  for (const marker of ['data-hc-summary', 'data-hc-summary-card', '带入广播草稿并选中这批访客', 'getRecentReplies']) assert.ok(copilot.includes(marker), `reply summary feature missing ${marker}`);
+});
 check('room-customizer assets, anchors, markers, and join wiring exist once', () => {
   for (const file of ['src/features/room-customizer/room-customizer.js', 'src/features/room-customizer/room-customizer.css', 'src/features/room-customizer/README.md', 'src/features/room-customizer/smoke.html', 'docs/room-customizer-design.md']) {
     assert.ok(existsSync(path.join(root, ...file.split('/'))), `missing ${file}`);

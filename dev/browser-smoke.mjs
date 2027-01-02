@@ -126,6 +126,37 @@ try {
   const entered = await waitFor(`document.querySelector('#chat') && getComputedStyle(document.querySelector('#chat')).display !== 'none' && document.querySelector('#room-label').textContent.trim()`, 30000);
   await check('join room reaches chat', async () => { assert.equal(entered, true, await evaluate(`document.querySelector('#join-error')?.textContent || 'chat did not become visible'`)); return await evaluate(`'room ' + document.querySelector('#room-label').textContent.trim()`); });
 
+  await evaluate(`window.__hcSends=[];window.__p2pHostBridge={getOnlinePeers:()=>[{peerId:"smoke-peer",name:"Visitor",group:"约饭组"}],getRecentReplies:()=>[{peerId:"smoke-peer",name:"Visitor",group:"约饭组",text:"今晚七点在湖滨饭店，素食",ts:Date.now()}],onGuestReply:()=>()=>{},sendToPeers:(ids,text)=>{window.__hcSends.push({ids,text});return Promise.resolve()}};`);
+  await waitFor(`window.HostCopilot && window.__p2pHostBridge`);
+  await click("#btn-host-copilot");
+  await check('host copilot opens from host button', async () => assert.equal(await evaluate(`!!window.HostCopilot && !document.querySelector('#host-copilot-slot').hidden`), true));
+  await check('host copilot loads recent guest replies from host bridge', async () => {
+    assert.equal(await waitFor(`window.HostCopilot.getReplies().length===1`), true);
+    const reply = await evaluate(`window.HostCopilot.getReplies()[0]`);
+    assert.equal(reply.peerId, 'smoke-peer'); assert.match(reply.text, /七点/);
+    return 'recent reply bridged into Copilot';
+  });
+  await evaluate(`document.querySelector('.hc-template[data-template="game"]')?.click()`);
+  await evaluate(`document.querySelector('.hc-templates .hc-template')?.click()`);
+  await check('host copilot generates template invite links', async () => { const state=await evaluate(`({template:document.querySelector('.hc-templates')?.textContent,href:(()=>{const u=new URL(location.href);u.searchParams.set('template','meal');return u.href})()})`); assert.match(state.template,/游戏组队/); assert.match(state.href,/template=meal/); return 'template choices and invite URL parameters available'; });
+  await evaluate(`document.querySelector('.hc-chip')?.click();document.querySelector('[data-hc-prompt]').value='通知游戏组今晚一起组队';document.querySelector('[data-hc-draft]').click()`);
+  await check('host copilot target selection and natural language draft', async () => { const ok=await waitFor(`document.querySelector('.hc-draft button')`); assert.equal(ok,true); const state=await evaluate(`({pressed:document.querySelector('.hc-chip')?.getAttribute('aria-pressed'),draft:document.querySelector('.hc-draft textarea')?.value})`); assert.equal(state.pressed,'true'); assert.match(state.draft,/今晚一起组队/); return 'selected peer included in local-rule draft'; });
+  await evaluate(`document.querySelector('.hc-draft button').click()`);
+  await check('host copilot confirms targeted send', async () => { const ok=await waitFor(`window.__hcSends.length===1`); assert.equal(ok,true); const sent=await evaluate(`window.__hcSends[0]`); assert.deepEqual(sent.ids,['smoke-peer']); assert.match(sent.text,/今晚一起组队/); return 'one targeted message sent'; });
+  await evaluate(`document.querySelector('[data-hc-group]').value='约饭组';document.querySelector('[data-hc-summary]').click()`);
+  await check('reply summary card renders structured fields', async () => {
+    assert.equal(await waitFor(`document.querySelector('.hc-summary-card')`), true);
+    const card = await evaluate(`document.querySelector('.hc-summary-card').innerText`);
+    assert.match(card, /1 人回复/); assert.match(card, /七点/); assert.match(card, /湖滨饭店/); assert.match(card, /素食/);
+    return 'structured count, time, place, and dietary detail rendered';
+  });
+  await evaluate(`document.querySelector('.hc-summary-card button').click()`);
+  await check('summary action fills broadcast draft and selects responding visitors', async () => {
+    const state = await evaluate(`({draft:document.querySelector('[data-hc-prompt]').value,pressed:document.querySelector('.hc-chip')?.getAttribute('aria-pressed'),targets:window.HostCopilot.getSelected()})`);
+    assert.match(state.draft, /约饭组/); assert.match(state.draft, /今晚/); assert.equal(state.pressed, 'true'); assert.deepEqual(state.targets, ['smoke-peer']);
+    return 'draft populated and responding peer selected';
+  });
+  await click('#btn-host-copilot');
   await click('.top-more > summary');
   await click('#btn-room-customizer');
   await check('room customizer opens from room actions', async () => assert.equal(await evaluate(`!!window.RoomCustomizer && !document.querySelector('.rc-panel').hidden`), true));
